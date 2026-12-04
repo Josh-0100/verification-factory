@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { normalize, loadConfig, ConfigError } from "../src/config.mjs";
+import { normalize, loadConfig, ConfigError, listSourceFiles } from "../src/config.mjs";
 import { findImports, isPackage, rulesCheck, evaluateRules } from "../src/checks/rules.mjs";
 import { ratchet } from "../src/ratchet.mjs";
 import { runPipeline } from "../src/runner.mjs";
@@ -123,4 +123,15 @@ test("each run records rule counts so the dashboard can show trends", async () =
   await runPipeline(root, await loadConfig(root));
   const m = await readMetrics(root);
   assert.deepEqual(m["rule:no-todo"].map((p) => p.value), [1, 0]);
+});
+
+test("a nested checkout, such as a git worktree, is not scanned as this project's code", async () => {
+  const root = await repo([], {
+    "src/a.mjs": 'import "node:fs";',
+    ".claude/worktrees/agent-1/.git": "gitdir: /elsewhere",
+    ".claude/worktrees/agent-1/src/b.mjs": 'import "lodash";',
+    "vendor/lib/.git/HEAD": "ref: refs/heads/main",
+    "vendor/lib/c.mjs": 'import "left-pad";',
+  });
+  assert.deepEqual(await listSourceFiles(root, ["."], [".mjs"]), ["src/a.mjs"]);
 });

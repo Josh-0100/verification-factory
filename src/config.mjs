@@ -146,6 +146,8 @@ export async function writeConfig(root, cfg) {
   await writeFile(join(root, CONFIG_FILE), JSON.stringify(cfg, null, 2) + "\n");
 }
 
+const isOwnCheckout = (dir) => stat(join(dir, ".git")).then(() => true, () => false);
+
 export async function listSourceFiles(root, dirs, exts) {
   const out = [];
   const skip = new Set(["node_modules", ".git", ".factory", ".next", "dist", "build", "coverage"]);
@@ -159,7 +161,9 @@ export async function listSourceFiles(root, dirs, exts) {
     for (const e of entries) {
       if (skip.has(e.name)) continue;
       const p = rel === "." ? e.name : join(rel, e.name);
-      if (e.isDirectory()) await walk(p);
+      if (e.isDirectory()) {
+        if (!(await isOwnCheckout(join(root, p)))) await walk(p);
+      }
       else if (exts.some((x) => e.name.endsWith(x))) out.push(p);
     }
   };
