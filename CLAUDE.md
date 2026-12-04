@@ -4,7 +4,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 
 ## Commands
 
-- `npm test` runs the test suite with `node --test`
+- `npm test` runs the test suite with `node --test test/*.test.mjs`
 - `node bin/factory.mjs check syntax bin src test` is the lint: every file must parse
 - `node bin/factory.mjs check rules` checks the architecture rules
 - There is no type check yet: the code is plain JavaScript
@@ -32,7 +32,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 | Rule | What enforces it |
 | --- | --- |
 | Done means evidence: the command run and its output | The factory's Stop hook |
-| Lint, types and tests pass | `static` station (`check syntax`, `node --test`). Types: not enforced yet |
+| Lint, types and tests pass | `static` station (`check syntax`, `node --test test/*.test.mjs`). Types: not enforced yet |
 | The verify skill drives the changed feature and saves proof | `verify-factory` skill, evidence in `.verify/evidence/`. The `runtime` station's dashboard smoke saves a screenshot each run |
 | No narration comments: `/pstack:no-comments` before each PR | `sweep` station, budget 0, for `bin` and `src` |
 | A mistake corrected twice gets encoded: `/pstack:correct` | Not enforced yet |

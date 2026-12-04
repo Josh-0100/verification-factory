@@ -17,7 +17,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/*.test.mjs",
     "factory": "node bin/factory.mjs run",
     "dashboard": "node bin/factory.mjs dashboard"
   },

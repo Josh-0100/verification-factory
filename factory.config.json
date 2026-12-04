@@ -102,7 +102,7 @@
         },
         {
           "name": "tests",
-          "run": "node --test",
+          "run": "node --test test/*.test.mjs",
           "features": [
             "claude-code-hook",
             "architecture-rules",
