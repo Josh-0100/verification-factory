@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { readFile, appendFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
 import { runPipeline, BusyError } from "../src/runner.mjs";
 import { handleStop, readStdinJson, installHook } from "../src/hook.mjs";
+import { keepOutOfGit } from "../src/gitignore.mjs";
 import { createFactoryServer, listen } from "../src/server.mjs";
 import { listRuns, readRun } from "../src/store.mjs";
 import { commentsCheck } from "../src/checks/comments.mjs";
@@ -23,7 +24,7 @@ Usage: factory <command> [options]
   init                 Detect lint, types and tests, and write ${CONFIG_FILE}
   run                  Run every station now and print the result
   dashboard            Open the live dashboard (default port 4321, --port N, --no-open)
-  hook install         Make Claude Code run the factory each time it finishes a change
+  hook install         Make Claude Code on this machine run the factory each time it finishes a change
   hook                 What Claude Code calls (reads the Stop hook input on stdin)
   status               Show the latest runs
   ratchet              Lower rule baselines and comment budgets to today's counts (never raises them)
@@ -82,9 +83,7 @@ async function main() {
     }
     const cfg = await detectConfig(root);
     await writeConfig(root, cfg);
-    const gi = join(root, ".gitignore");
-    const cur = await readFile(gi, "utf8").catch(() => "");
-    if (!/^\.factory\/?$/m.test(cur)) await appendFile(gi, `${cur && !cur.endsWith("\n") ? "\n" : ""}.factory/\n`);
+    await keepOutOfGit(root, ".factory/");
     console.log(`Wrote ${CONFIG_FILE} with ${cfg.stages.length} stages:`);
     for (const st of cfg.stages) for (const s of st.parallel ?? [st]) console.log(`  ${s.label}: ${s.checks.map((c) => c.run).join(", ")}`);
     console.log(`\nNext: "factory run" to try it, then "factory hook install" and "factory dashboard".`);
@@ -103,7 +102,13 @@ async function main() {
   if (cmd === "hook" && sub === "install") {
     await loadConfig(root);
     const r = await installHook(root);
-    console.log(r.changed ? `Added a Stop hook to ${r.file}. Restart Claude Code in this project to pick it up.` : `The factory hook is already in ${r.file}.`);
+    if (!r.changed) {
+      console.log(`The factory hook is already in ${r.file}.`);
+      if (r.worksOnOneMachineOnly) console.log(`It calls the factory by a path from one machine, so it fails for anyone else who clones this project.\nTo fix that, delete that hook from the file and run this again.`);
+      return;
+    }
+    console.log(r.replaced ? `Pointed the Stop hook in ${r.file} at this factory. It used to run: ${r.replaced}` : `Added a Stop hook to ${r.file}.`);
+    console.log(`That file is yours alone and git ignores it, because the hook names where the factory lives on this machine.\nAnyone else who clones this project runs "factory hook install" once. ${CONFIG_FILE} is the part you share.\nRestart Claude Code in this project to pick it up.`);
     return;
   }
 

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { appendEvent, saveRun, acquireLock, releaseLock } from "./store.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { makeCheckDir, collectGlobs, listEvidence } from "./evidence.mjs";
+import { envWhereFactoryIsThisOne } from "./self.mjs";
 
 const TAIL = 8000;
 
@@ -12,7 +13,7 @@ function runCheck(root, check, runId, evidenceDir) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     let out = "";
-    const child = spawn(check.run, { cwd: root, shell: true, env: { ...process.env, FORCE_COLOR: "0", CI: "1", FACTORY_RUN_ID: runId, FACTORY_ROOT: root, FACTORY_EVIDENCE_DIR: evidenceDir }, detached: process.platform !== "win32" });
+    const child = spawn(check.run, { cwd: root, shell: true, env: { ...envWhereFactoryIsThisOne(process.env), FORCE_COLOR: "0", CI: "1", FACTORY_RUN_ID: runId, FACTORY_ROOT: root, FACTORY_EVIDENCE_DIR: evidenceDir }, detached: process.platform !== "win32" });
     const take = (d) => {
       out += d.toString("utf8");
       if (out.length > TAIL * 4) out = out.slice(-TAIL * 2);

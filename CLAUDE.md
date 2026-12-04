@@ -17,7 +17,9 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 - `bin/factory.mjs` is the CLI.
 - `src/config.mjs` loads, checks and detects `factory.config.json`.
 - `src/runner.mjs` runs stages in order and parallel stations together, writing events to `.factory/`.
-- `src/hook.mjs` handles Claude Code's Stop hook and installs it.
+- `src/hook.mjs` handles Claude Code's Stop hook and installs it in the personal `.claude/settings.local.json`.
+- `src/self.mjs` says how this copy of the factory is called. `shim/factory` is what a check's `factory` command runs: the runner puts `shim/` first on PATH, so the config never names a path.
+- `src/gitignore.mjs` adds entries to a project's `.gitignore`.
 - `src/server.mjs` serves the dashboard, evidence files and the event stream.
 - `src/evidence.mjs` gives each check an evidence folder, collects globs, and takes headless Chrome screenshots. `src/features.mjs` reads the feature map and finds each feature's latest proof.
 - `src/checks/` holds the built-in checks, including `rules.mjs` for architecture rules. `src/ratchet.mjs` lowers baselines. `src/model/` holds the lost-update model checker.
@@ -40,4 +42,5 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 | The version check prevents lost edits, and the checker can still find the bug without it | `formal` station |
 | Evidence is only served from inside a run's evidence folder, with a sandbox policy | `runtime` station and `test/evidence.test.mjs` |
 | Every feature in `features/` has a check that proves it | Not enforced yet. Look for "no check" in the dashboard's Feature map |
+| `init` and `hook install` write no machine path into a file the project commits | `test/portable.test.mjs`, `test/hook.test.mjs` |
 | No runtime dependencies | `codebase` station, rule `no-runtime-dependencies` |

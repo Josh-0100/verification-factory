@@ -3,5 +3,5 @@ node_modules/
 logs/
 _to_delete/
 .verify/
-.claude/settings.json
 .claude/worktrees/
+.claude/settings.local.json

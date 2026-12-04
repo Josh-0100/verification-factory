@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFile, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { handleStop, installHook, hookInstalled } from "../src/hook.mjs";
+import { handleStop, installHook, hookInstalled, hookCommand } from "../src/hook.mjs";
+import { thisMachinesFactory } from "../src/self.mjs";
 import { project, pass, fail } from "./helpers.mjs";
 
 test("a failing change blocks Claude and says what failed", async () => {
@@ -46,16 +47,80 @@ test("a passing change lets Claude finish", async () => {
   assert.equal((await handleStop(root, {})).action, "allow");
 });
 
-test("installing the hook keeps existing settings and doesn't duplicate", async () => {
+const shared = (root) => join(root, ".claude", "settings.json");
+const personal = (root) => join(root, ".claude", "settings.local.json");
+const stopHook = (command) => ({ hooks: { Stop: [{ hooks: [{ type: "command", command }] }] } });
+const stopCommands = async (file) => JSON.parse(await readFile(file, "utf8")).hooks.Stop.flatMap((g) => g.hooks.map((h) => h.command));
+const hookProject = async () => {
   const root = await project({ stages: [{ id: "static", checks: [pass()] }] });
   await mkdir(join(root, ".claude"));
-  await writeFile(join(root, ".claude", "settings.json"), JSON.stringify({ model: "opus", hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }] } }));
-  assert.equal((await installHook(root)).changed, true);
+  return root;
+};
+const OLD_FORM = 'node "/Users/someone/Projects/verification-factory/bin/factory.mjs" hook';
+
+test("installing the hook writes the personal settings file, keeps what is there and doesn't duplicate", async () => {
+  const root = await hookProject();
+  const sharedBefore = JSON.stringify({ model: "opus", ...stopHook("say done") });
+  await writeFile(shared(root), sharedBefore);
+  await writeFile(personal(root), JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, ...stopHook("say mine") }));
+
+  const first = await installHook(root);
+  assert.deepEqual([first.file, first.changed], [personal(root), true]);
   assert.equal((await installHook(root)).changed, false);
-  const s = JSON.parse(await readFile(join(root, ".claude", "settings.json"), "utf8"));
-  assert.equal(s.model, "opus");
-  assert.equal(s.hooks.Stop.length, 2);
-  assert.match(s.hooks.Stop[1].hooks[0].command, / hook$/);
+
+  assert.equal(await readFile(shared(root), "utf8"), sharedBefore);
+  const mine = JSON.parse(await readFile(personal(root), "utf8"));
+  assert.deepEqual(mine.permissions, { allow: ["Bash(ls)"] });
+  assert.deepEqual(await stopCommands(personal(root)), ["say mine", hookCommand()]);
+  assert.equal(mine.hooks.Stop[1].hooks[0].timeout, 600);
+});
+
+test("the hook names this machine's factory, so its file is kept out of git", async () => {
+  const root = await hookProject();
+  await writeFile(join(root, ".gitignore"), "node_modules/");
+  await installHook(root);
+  await installHook(root);
+  assert.match(hookCommand(), /^node ".*bin\/factory\.mjs" hook$/);
+  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), "node_modules/\n.claude/settings.local.json\n");
+});
+
+test("a hook an older factory wrote into the shared settings still counts and isn't doubled", async () => {
+  for (const [oldCommand, worksOnOneMachineOnly] of [[OLD_FORM, true], ["npx verification-factory hook", false]]) {
+    const root = await hookProject();
+    const before = JSON.stringify(stopHook(oldCommand));
+    await writeFile(shared(root), before);
+    assert.equal(await hookInstalled(root), true);
+    assert.deepEqual(await installHook(root), { file: shared(root), changed: false, worksOnOneMachineOnly });
+    assert.equal(await readFile(shared(root), "utf8"), before);
+    await assert.rejects(readFile(personal(root)), { code: "ENOENT" });
+  }
+});
+
+test("a hook a team shares by hand as a command on PATH counts and isn't doubled", async () => {
+  for (const byHand of ["factory hook", "verification-factory hook", "/usr/local/bin/factory hook", "node bin/factory.mjs hook"]) {
+    const root = await hookProject();
+    await writeFile(shared(root), JSON.stringify(stopHook(byHand)));
+    assert.equal(await hookInstalled(root), true, byHand);
+    assert.deepEqual(await installHook(root), { file: shared(root), changed: false, worksOnOneMachineOnly: false }, byHand);
+  }
+});
+
+test("a personal hook left pointing at a factory that moved is repointed, not doubled", async () => {
+  const root = await hookProject();
+  await writeFile(personal(root), JSON.stringify(stopHook(OLD_FORM)));
+  assert.equal(await hookInstalled(root), true);
+  assert.deepEqual(await installHook(root), { file: personal(root), changed: true, replaced: OLD_FORM });
+  assert.deepEqual(await stopCommands(personal(root)), [hookCommand()]);
+  assert.equal((await installHook(root)).changed, false);
+});
+
+test("installing refuses to guess when a settings file is broken", async () => {
+  for (const file of [shared, personal]) {
+    const root = await hookProject();
+    await writeFile(file(root), "{ not json");
+    await assert.rejects(installHook(root), /not valid JSON/);
+    assert.equal(await readFile(file(root), "utf8"), "{ not json");
+  }
 });
 
 test("the dashboard sees the hook only once it is installed", async () => {
@@ -66,10 +131,20 @@ test("the dashboard sees the hook only once it is installed", async () => {
 });
 
 test("an unrelated Stop hook or a broken settings file doesn't count as installed", async () => {
-  const root = await project({ stages: [{ id: "static", checks: [pass()] }] });
-  await mkdir(join(root, ".claude"));
-  await writeFile(join(root, ".claude", "settings.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }] } }));
+  const root = await hookProject();
+  for (const unrelated of ["say done", "satisfactory hook", "my-factory hook", "factory hook install", "echo hook"]) {
+    await writeFile(shared(root), JSON.stringify(stopHook(unrelated)));
+    await writeFile(personal(root), JSON.stringify(stopHook(unrelated)));
+    assert.equal(await hookInstalled(root), false, unrelated);
+  }
+  await writeFile(shared(root), "{ not json");
+  await writeFile(personal(root), "{ not json");
   assert.equal(await hookInstalled(root), false);
-  await writeFile(join(root, ".claude", "settings.json"), "{ not json");
-  assert.equal(await hookInstalled(root), false);
+});
+
+test("the hook runs an installed factory without letting npx download one", () => {
+  assert.equal(thisMachinesFactory("/work/app/node_modules/verification-factory/bin/factory.mjs"), "npx --no verification-factory");
+  assert.equal(thisMachinesFactory("/usr/local/lib/node_modules/verification-factory/bin/factory.mjs"), "npx --no verification-factory");
+  assert.equal(thisMachinesFactory("/Users/me/.npm/_npx/1a2b/node_modules/verification-factory/bin/factory.mjs"), "npx verification-factory");
+  assert.equal(thisMachinesFactory("/Users/me/code/verification-factory/bin/factory.mjs"), 'node "/Users/me/code/verification-factory/bin/factory.mjs"');
 });

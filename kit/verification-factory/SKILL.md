@@ -60,11 +60,11 @@ A rule with nothing enforcing it says "Not enforced yet" in that cell.
 
 The `factory` command comes from `~/Projects/verification-factory` (run `npm link` there once if `factory --help` fails).
 
-1. Run `factory init`. It writes `factory.config.json` from the commands it finds and adds `.factory/` to `.gitignore`. Open the file and make sure each station runs the commands from steps 3 and 4: lint, types and tests in `static`, the verify skill's scripted check in `runtime`, the formal check in `formal`. Put independent stations in a `parallel` stage.
+1. Run `factory init`. It writes `factory.config.json` from the commands it finds and adds `.factory/` to `.gitignore`. The file holds no paths from this machine, so commit it. Open the file and make sure each station runs the commands from steps 3 and 4: lint, types and tests in `static`, the verify skill's scripted check in `runtime`, the formal check in `formal`. Put independent stations in a `parallel` stage.
 2. Wire the verify skill into the `runtime` station so it leaves evidence: screenshots and video into `$FACTORY_EVIDENCE_DIR`, or `evidence` globs for files the tool writes elsewhere. Use `factory check page <url> --expect "<text>"` for simple pages. Tag each runtime and formal check with `"features"` from the verify skill's feature map, and make sure no feature shows "no check" on the dashboard. If a formal check uses TLA+, copy `/pstack:statechart`'s `chart.mmd` into `$FACTORY_EVIDENCE_DIR` so the dashboard draws the app's states.
 3. Add architecture rules for the codebase layer from step 2: import boundaries between folders, and banned patterns such as timer workarounds. Every rule needs a message saying what to do instead. For a pattern that already appears in the code, set `baseline` to today's count so only new examples fail.
 4. Run `factory run` and show Josh the result. Every station should land. If one fails on code you didn't touch, report it as a finding rather than editing the check.
-5. Run `factory hook install`. From then on, Claude Code runs the factory each time it finishes a change, and is sent back with the output if a station fails. Tell Josh to restart Claude Code in this repo.
+5. Run `factory hook install`. From then on, Claude Code runs the factory each time it finishes a change, and is sent back with the output if a station fails. The hook goes in `.claude/settings.local.json`, which is personal and ignored by git, so it is set up once per machine. Tell Josh to restart Claude Code in this repo.
 6. Tell Josh to open `factory dashboard` in a second terminal tab to watch it live.
 
 ## 7. Hand off

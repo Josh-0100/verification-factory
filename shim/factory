@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${FACTORY_NODE:-node}" "${0%/*}/../bin/factory.mjs" "$@"
