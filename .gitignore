@@ -1,0 +1,6 @@
+.factory/
+node_modules/
+logs/
+_to_delete/
+.verify/
+.claude/settings.json

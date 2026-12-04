@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verification Factory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE mission control for one engineer: calm until something fails, then exact about what and why
+   IDEA a launch control board: the project's own stations drawn as a flight route the ship really flies
+   PICTURE the live statechart from factory.config.json, the ship moving as real checks start and finish
+   COLOUR deep space ground, starlight ink, orange for running, teal for passed, red for failed
+   TYPE Chakra Petch headings, Inter text, JetBrains Mono for commands and output
+   LAYOUT chart left with log under it, station detail and history right; stacked on a phone */
+:root{color-scheme:dark;--bg:#060a1c;--bg2:#0b1230;--panel:#111a3d;--line:#24306a;--ink:#e9edff;--mut:#a3add9;--run:#ff7a3d;--ok:#5be3d0;--bad:#ff4d6d;--skip:#4b5590}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(24px,3vw,32px)}
+h2{font-size:18px}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:16px max(3vw,16px);border-bottom:1px solid var(--line)}
+.who{display:grid;gap:2px}
+.who .mono{color:var(--mut);overflow-wrap:anywhere}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;font-weight:600;padding:6px 12px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.pill.running .dot{background:var(--run);animation:pulse 1s infinite}
+.pill.ok .dot{background:var(--ok)}.pill.bad .dot{background:var(--bad)}
+.live{font-size:13px;color:var(--mut)}
+.live.on::before{content:"●";color:var(--ok);margin-right:6px}
+.live.off::before{content:"●";color:var(--bad);margin-right:6px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--run);background:var(--run);color:#1b0a00;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+main{display:grid;gap:16px;padding:16px max(3vw,16px) 28px}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}}
+.fig{position:relative;min-height:460px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 70% 0,#1a1f55 0,#0b1030 50%,#060a1c 100%)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{font-family:Inter,sans-serif;paint-order:stroke;stroke:#070b20;stroke-width:4px}
+.st{cursor:pointer}
+.st:focus{outline:none}
+.st:focus-visible .halo{stroke:#fff;stroke-width:2.5}
+.st.running .halo{animation:pulse 1s infinite}
+#ship{transition:transform .7s cubic-bezier(.4,0,.2,1),opacity .3s}
+@keyframes pulse{50%{opacity:.35}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.side{display:grid;gap:14px;align-content:start}
+.empty{color:var(--mut)}
+.checks{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}
+.checks li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg2)}
+.ck{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ck b{overflow-wrap:anywhere}
+.tag{font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;color:#0a0d22;white-space:nowrap}
+.t-pass{background:var(--ok)}.t-fail{background:var(--bad)}.t-running{background:var(--run)}.t-idle,.t-skip{background:var(--skip);color:var(--ink)}
+.cmd{color:#ffd7c2;margin-top:4px;overflow-wrap:anywhere}
+pre{background:#070b20;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0 0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#d6dcff}
+.log{height:220px;overflow-y:auto;display:grid;align-content:start;gap:3px;font-size:13.5px;margin-top:8px}
+.log div{padding-left:10px;border-left:3px solid var(--line)}
+.log .p{border-color:var(--ok)}.log .f{border-color:var(--bad)}.log .r{border-color:var(--run)}
+.hist{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px;max-height:280px;overflow-y:auto}
+.hist button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);cursor:pointer;background:var(--bg2)}
+.hist button[aria-current=true]{border-color:var(--ok)}
+.hist button:focus-visible{outline:2px solid var(--ok)}
+.muted{color:var(--mut);font-size:13px}
+.banner{margin:16px max(3vw,16px) 0;padding:12px 16px;border-radius:10px;border:1px solid var(--bad);background:#2c0e1a}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--mut)}
+.lessons{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:10px}
+.lessons li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg2)}
+.lh{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.lh b{font-family:"JetBrains Mono",monospace;font-size:13px;overflow-wrap:anywhere}
+.num{font:600 20px "Chakra Petch",sans-serif;white-space:nowrap}
+.num.over{color:var(--bad)}.num.zero{color:var(--ok)}
+.spark{display:block;width:100%;height:34px;margin-top:6px}
+.msg{font-size:13.5px;color:#d7ddff;margin-top:4px}
+.ev{display:grid;gap:8px;margin-top:8px}
+.ev img,.ev video{display:block;width:100%;border-radius:8px;border:1px solid var(--line);background:#000}
+.ev a{color:var(--ok);font-size:13px}
+.mmd{background:#0a0f2e;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;max-height:420px}
+.mmd svg{max-width:none;height:auto}
+.ev details summary{cursor:pointer;font-size:13.5px;color:var(--mut);min-height:32px;display:flex;align-items:center}
+.feat{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}
+.feat details{border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
+.feat summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;padding:10px 12px;min-height:44px}
+.feat summary::-webkit-details-marker{display:none}
+.feat summary:focus-visible{outline:2px solid var(--ok)}
+.feat .body{padding:0 12px 12px;font-size:13.5px;color:#d7ddff}
+.feat .body h4{margin:10px 0 2px;font-size:12.5px;color:var(--mut);font-weight:600}
+.feat .body p{margin:0;white-space:pre-wrap}
+.t-none{background:#4b5590;color:var(--ink)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.primary{display:grid;gap:14px;align-content:start}
+@media(max-width:999px){main>.primary,main>.side{display:contents}#fig,.legend{order:-2}#detail{order:-1}}
+@media(max-width:600px){.log{height:160px}}
+@media(prefers-reduced-motion:reduce){#ship{transition:none}.st.running .halo,.pill.running .dot{animation:none}}
+</style>
+</head>
+<body>
+<header>
+<div class="who"><h1 id="proj">Verification factory</h1><span class="mono" id="root"></span></div>
+<div class="bar"><span class="pill" id="pill"><span class="dot"></span><span id="pillT">Loading</span></span><span class="live" id="live">connecting</span><button id="runBtn">Run now</button></div>
+</header>
+<div class="banner" id="banner" hidden></div>
+<main>
+<div class="primary">
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="Live statechart of this project's verification stations"><g id="scene"></g><g id="ship" style="opacity:0"><path d="M-10 -6L12 0L-10 6L-6 0z" fill="#fff"/><path d="M-7 -3L-17 0L-7 3z" fill="#ff7a3d"/></g></svg></div>
+<div class="legend"><span style="--c:var(--run)">running</span><span style="--c:var(--ok)">passed</span><span style="--c:var(--bad)">failed</span><span style="--c:var(--skip)">not reached</span><span>Click a station for its checks and output.</span></div>
+<div class="card"><h2>Mission log</h2><div class="log" id="log"></div></div>
+<div class="card"><h2>Feature map</h2><p class="muted" style="margin:4px 0 0" id="featNote">What users can do, and when each feature was last proven working.</p><ul class="feat" id="feat"></ul></div>
+
+</div>
+<div class="side">
+<div class="card" id="detail"><p class="empty">Loading…</p></div>
+<div class="card"><h2>Lessons</h2><p class="muted" style="margin:4px 0 0">Architecture rules with how many old examples remain. Counts can only fall: run <code>factory ratchet</code> to lock in progress.</p><ul class="lessons" id="lessons"></ul></div>
+<div class="card"><h2>Runs</h2><ul class="hist" id="hist"></ul></div>
+<div class="card" id="setup"></div>
+</div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LAYER={codebase:"#7aa2ff",static:"#5be3d0",verification:"#ffc24b",prose:"#c792ea",human:"#ff86a8"};
+const LNAME={codebase:"Codebase",static:"Static analysis",verification:"Verification",prose:"Prose",human:"Human review"};
+const S={hookInstalled:null,features:null,metrics:{},config:null,stages:[],run:null,status:{},checks:{},viewing:null,latestId:null,runs:[],sel:null,running:false,ship:"launch"};
+const stations=()=>S.stages.flat();
+function blankRun(){S.status={};S.checks={};for(const s of stations()){S.status[s.id]="idle";S.checks[s.id]=s.checks.map(c=>({name:c.name,run:c.run,state:"idle"}))}}
+function fromRun(run){blankRun();if(!run)return;for(const st of run.stations){S.status[st.id]=st.skipped?"skip":st.ok?"pass":"fail";if(st.checks.length)S.checks[st.id]=st.checks.map(c=>({name:c.name,run:c.run,state:c.ok?"pass":"fail",ms:c.ms,code:c.code,output:c.output,timedOut:c.timedOut,evidence:c.evidence||[],features:c.features||[]}))}S.ship=run.ok?"landed":run.failedStation?"repair":"launch"}
+let P={},R=24;const ROW=124;
+function layout(){const W=$("fig").clientWidth,H=$("fig").clientHeight,narrow=W<640;P={};const cols=S.stages.length+2;
+if(!narrow){const m=60,step=(W-2*m)/(cols-1),mid=H*.40,gap=Math.min(110,H*.24);P.launch=[m,mid];S.stages.forEach((g,i)=>g.forEach((s,j)=>P[s.id]=[m+step*(i+1),mid+(j-(g.length-1)/2)*gap]));P.landed=[W-m,mid];P.repair=[W/2,H*.85]}
+else{const m=56,end=m+ROW*(cols-1);P.launch=[W*.5,m];S.stages.forEach((g,i)=>g.forEach((s,j)=>P[s.id]=[W*(.5+(j-(g.length-1)/2)*.42),m+ROW*(i+1)]));P.landed=[W*.5,end];P.repair=[W*.5,end+ROW+12]}
+const fit=narrow?`${Math.ceil(P.repair[1]+R+52)}px`:"";if($("fig").style.height!==fit)$("fig").style.height=fit;
+return{W,H,narrow}}
+function curve(a,b,bend){const p=P[a],q=P[b],dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy)||1,cx=(p[0]+q[0])/2-dy*bend,cy=(p[1]+q[1])/2+dx*bend;const at=t=>{const u=1-t;return[u*u*p[0]+2*u*t*cx+t*t*q[0],u*u*p[1]+2*u*t*cy+t*t*q[1]]};const pts=[];const t0=(R+6)/L,t1=1-(R+10)/L;for(let i=0;i<=20;i++)pts.push(at(t0+(t1-t0)*i/20).map(v=>v.toFixed(1)).join(","));return pts.join(" ")}
+const COL={idle:"#3a4580",running:"#ff7a3d",pass:"#5be3d0",fail:"#ff4d6d",skip:"#2a3266"};
+const rnd=(()=>{let s=11;return()=>(s=s*16807%2147483647)/2147483647})();const stars=Array.from({length:130},()=>[rnd(),rnd(),rnd()]);
+function draw(){if(!S.stages.length){$("scene").innerHTML="";return}const {W,H,narrow}=layout();let h=`<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>`;
+for(const k in LAYER)h+=`<radialGradient id="g-${k}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset=".35" stop-color="${LAYER[k]}"/><stop offset="1" stop-color="#0a0e2a"/></radialGradient>`;
+h+=`</defs>`+stars.map(([x,y,z])=>`<circle cx="${(x*W).toFixed(1)}" cy="${(y*H).toFixed(1)}" r="${(z*1.2+.3).toFixed(2)}" fill="#fff" opacity="${(z*.55+.12).toFixed(2)}"/>`).join("");
+for(const g of S.stages)if(g.length>1){const xs=g.map(s=>P[s.id][0]),ys=g.map(s=>P[s.id][1]);const x0=Math.min(...xs)-R-26,x1=Math.max(...xs)+R+26,y0=Math.min(...ys)-R-18,y1=Math.max(...ys)+R+62;h+=`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" rx="14" fill="#ffc24b" fill-opacity=".04" stroke="#ffc24b" stroke-opacity=".45" stroke-dasharray="6 6"/><text x="${x0+10}" y="${y1-8}" font-size="11.5" fill="#ffc24b">in parallel</text>`}
+const prev=i=>i===0?["launch"]:S.stages[i-1].map(s=>s.id);
+const edge=(a,b,col,dash,op,bend=0)=>`<polyline points="${curve(a,b,bend)}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="${dash}" stroke-opacity="${op}" marker-end="url(#ah)"/>`;
+S.stages.forEach((g,i)=>{for(const a of prev(i))for(const s of g){const done=S.status[s.id]&&S.status[s.id]!=="idle"&&S.status[s.id]!=="skip";h+=edge(a,s.id,done?"#8ea0e8":"#4a5594","",done?.9:.6)}});
+for(const a of S.stages.at(-1).map(s=>s.id)){const done=S.ship==="landed";h+=edge(a,"landed",done?"#5be3d0":"#4a5594","",done?.9:.6)}
+for(const s of stations()){const f=S.status[s.id]==="fail";h+=edge(s.id,"repair",f?"#ff4d6d":"#ff4d6d","6 6",f?.95:.12,narrow?.25:.08)}
+const node=(id,label,sub,fill,ring,cls)=>{const [x,y]=P[id];const tx=x,ty=y+R+18;return`<g class="st ${cls}" data-k="${id}" tabindex="0" role="button" aria-label="${esc(label)}: ${esc(sub)}"><circle class="halo" cx="${x}" cy="${y}" r="${R+7}" fill="none" stroke="${ring}" stroke-width="${S.sel===id?3:2}" stroke-opacity="${S.sel===id?1:.85}"/><circle cx="${x}" cy="${y}" r="${R}" fill="${fill}"/><ellipse cx="${x}" cy="${y}" rx="${R+12}" ry="6" fill="none" stroke="${ring}" stroke-opacity=".5" transform="rotate(-18 ${x} ${y})"/><text x="${tx}" y="${ty}" text-anchor="middle" font-size="13.5" font-weight="600" fill="#e9edff">${esc(label)}</text><text x="${tx}" y="${ty+15}" text-anchor="middle" font-size="11.5" fill="${ring==="#3a4580"?"#a3add9":ring}">${esc(sub)}</text></g>`};
+h+=node("launch","Launch","your change","url(#g-codebase)","#7aa2ff","");
+for(const s of stations()){const st=S.status[s.id]||"idle";h+=node(s.id,s.label,{idle:LNAME[s.layer],running:"running",pass:"passed",fail:"failed",skip:"not reached"}[st],st==="skip"?"#1a2150":`url(#g-${s.layer})`,COL[st],st)}
+h+=node("landed","Landed",S.ship==="landed"?"all stations passed":"waiting","url(#g-static)",S.ship==="landed"?"#5be3d0":"#3a4580","");
+h+=node("repair","Repair dock",S.ship==="repair"?"fix the root cause":"failures land here","#5a1830",S.ship==="repair"?"#ff4d6d":"#5a2a44","");
+$("scene").innerHTML=h;moveShip()}
+function shipPos(){const ids=stations().filter(s=>S.status[s.id]==="running").map(s=>s.id);if(ids.length){const xs=ids.map(i=>P[i][0]),ys=ids.map(i=>P[i][1]);return[xs.reduce((a,b)=>a+b)/xs.length,ys.reduce((a,b)=>a+b)/ys.length]}return P[S.ship]||P.launch}
+function moveShip(){const el=$("ship"),p=shipPos();if(!p)return;el.style.opacity="1";el.style.transform=`translate(${p[0]}px,${p[1]-R-16}px)`}
+const ro=new ResizeObserver(()=>draw());ro.observe($("fig"));
+$("chart").addEventListener("click",e=>{const g=e.target.closest(".st");if(g)select(g.dataset.k)});
+$("chart").addEventListener("keydown",e=>{const g=e.target.closest(".st");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();select(g.dataset.k)}});
+function select(k){S.sel=k;draw();detail()}
+const fmt=ms=>ms==null?"":ms<1000?`${ms} ms`:`${(ms/1000).toFixed(1)} s`;
+function progressHtml(){const all=stations().flatMap(s=>(S.checks[s.id]||[]).map(c=>({...c,where:s.label})));const done=all.filter(c=>c.state==="pass"||c.state==="fail").length;const now=all.filter(c=>c.state==="running");
+return`<h2>Run in progress</h2><p id="progress" style="margin:6px 0 0"><b>${done} of ${all.length} checks done</b></p>${now.length?`<p class="muted" style="margin:4px 0 0">Running now: ${now.map(c=>esc(c.where+" › "+c.name)).join(", ")}</p>`:""}<p class="muted" style="margin:8px 0 0">Click a station for its live check results.</p>`}
+function setup(){const on=S.hookInstalled;$("setup").innerHTML=`<div class="ck"><h2>How runs start</h2><span class="tag ${on?"t-pass":"t-idle"}" id="hookTag">${on?"hook installed":"hook not installed"}</span></div>${on?`<p class="muted" style="margin:6px 0 0">Claude Code starts a run each time it finishes a change. If a station fails, Claude is sent back with the output to fix the root cause. You can also press Run now, or type <code>factory run</code>.</p>`:`<p style="margin:6px 0 0">Claude Code won't start runs yet. Run <code>factory hook install</code> in this project, then restart Claude Code.</p><p class="muted" style="margin:6px 0 0">Until then, press Run now or type <code>factory run</code>.</p>`}`}
+function detail(){const d=$("detail");const st=stations().find(s=>s.id===S.sel);
+if(!st){const r=S.viewing;d.innerHTML=r?`<h2>${r.ok?"Landed":"Stopped at the repair dock"}</h2><p class="muted" style="margin:6px 0 0">Run ${esc(r.id)} · ${esc(r.trigger)} · ${new Date(r.startedAt).toLocaleString("en-GB")} · ${fmt(r.ms)}</p>${r.ok?`<p style="margin:10px 0 0">Every station passed. Click a station to see the evidence each check produced.</p>`:`<p style="margin:10px 0 0">The <b>${esc(stations().find(s=>s.id===r.failedStation)?.label||r.failedStation)}</b> station failed, so later stations didn't run. Click it to read the output.</p>`}${(()=>{const all=r.stations.flatMap(st=>st.checks.flatMap(c=>(c.evidence||[]).filter(e=>e.kind==="image"||e.kind==="chart"||e.kind==="video")));return all.length?`<h2 style="margin-top:14px;font-size:15px">Evidence from this run</h2>${evidenceHtml(all,r.id)}`:""})()}`:S.running?progressHtml():`<h2>No runs yet</h2><p class="muted" style="margin:6px 0 0">Press Run now, or let Claude Code finish a change once the hook is installed.</p>`;hydrate(d);return}
+const cks=S.checks[st.id]||[];d.innerHTML=`<span class="tag" style="background:${LAYER[st.layer]}">${esc(LNAME[st.layer])}</span><h2 style="margin-top:8px">${esc(st.label)}</h2><ul class="checks">${cks.map(c=>`<li><div class="ck"><b>${esc(c.name)}</b><span class="tag t-${c.state==="idle"&&S.status[st.id]==="skip"?"skip":c.state}">${{idle:S.status[st.id]==="skip"?"not reached":"waiting",running:"running",pass:"passed",fail:c.timedOut?"timed out":"failed"}[c.state]}${c.ms!=null?" · "+fmt(c.ms):""}</span></div><div class="cmd mono">$ ${esc(c.run)}</div>${c.features?.length?`<div class="muted" style="margin-top:4px">Proves: ${c.features.map(f=>esc(featTitle(f))).join(", ")}</div>`:""}${evidenceHtml(c.evidence)}${c.output!=null?`<details style="margin-top:6px"${c.state==="fail"?" open":""}><summary class="muted" style="cursor:pointer">Output</summary><pre>${esc(c.output.trim()||"(no output)")}</pre></details>`:""}</li>`).join("")}</ul><p class="muted" style="margin:10px 0 0"><button style="all:unset;cursor:pointer;color:var(--ok)" id="backSum">Back to run summary</button></p>`;
+$("backSum").addEventListener("click",()=>{S.sel=null;draw();detail()});hydrate(d)}
+const evUrl=(p,runId)=>`/evidence/${encodeURIComponent(runId||S.viewing?.id||"")}/${p.split("/").map(encodeURIComponent).join("/")}`;
+function evidenceHtml(list,runId){if(!list||!list.length)return"";return`<div class="ev">${list.map(e=>{const u=evUrl(e.path,runId);if(e.kind==="image")return`<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(e.name)}" loading="lazy"></a>`;if(e.kind==="video")return`<video controls preload="metadata" src="${u}"></video>`;if(e.kind==="chart")return`<div class="mmd" data-src="${u}">Drawing ${esc(e.name)}…</div>`;if(e.kind==="text")return`<details><summary>${esc(e.name)}</summary><pre data-src="${u}">Loading…</pre></details>`;return`<a href="${u}" target="_blank" rel="noopener">${esc(e.name)}</a>`}).join("")}</div>`}
+let mermaidP=null;
+function loadMermaid(){if(mermaidP)return mermaidP;mermaidP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";s.onload=()=>{window.mermaid.initialize({startOnLoad:false,theme:"dark",securityLevel:"strict",themeVariables:{fontFamily:"Inter, sans-serif"}});res(window.mermaid)};s.onerror=()=>rej(new Error("offline"));document.head.appendChild(s)});return mermaidP}
+let mmdN=0;
+async function hydrate(scope){for(const el of scope.querySelectorAll(".mmd[data-src]")){const src=el.dataset.src;el.removeAttribute("data-src");try{const text=await fetch(src).then(r=>r.text());try{const m=await loadMermaid();const {svg}=await m.render("mmd"+(++mmdN),text);el.innerHTML=svg}catch(e){el.innerHTML=`<pre>${esc(text)}</pre><p class="muted">Couldn't load the chart renderer, so this is the chart's source.</p>`}}catch(e){el.textContent="Couldn't load this chart."}}
+for(const pre of scope.querySelectorAll("pre[data-src]")){const d=pre.closest("details");const go=async()=>{if(!pre.dataset.src)return;const src=pre.dataset.src;pre.removeAttribute("data-src");pre.textContent=(await fetch(src).then(r=>r.text())).slice(0,20000)};if(d)d.addEventListener("toggle",go,{once:true});else go()}}
+const featTitle=id=>S.features?.features?.find(f=>f.id===id)?.title||id;
+function features(){const el=$("feat"),F=S.features;if(!F||!F.features.length){el.innerHTML=`<li class="muted">${F?.error?esc(F.error):"No feature map yet. /pstack:create-verification-skill writes one, or point \"features\" in factory.config.json at a folder of feature files."}</li>`;return}
+$("featNote").textContent=`${F.features.filter(f=>f.last?.ok).length} of ${F.features.length} features proven working, from ${F.dir}.`;
+el.innerHTML=F.features.map(f=>{const l=f.last;const tag=l?(l.ok?`<span class="tag t-pass">proven</span>`:`<span class="tag t-fail">failing</span>`):f.covered?`<span class="tag t-idle">not run yet</span>`:`<span class="tag t-none">no check</span>`;
+const when=l?`${l.ok?"Proven":"Failed"} ${new Date(l.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} by ${esc(l.station)} › ${esc(l.check)}`:f.covered?"A check covers this feature, but it hasn't run yet.":"No check proves this feature. Add \"features\": [\""+esc(f.id)+"\"] to the check that drives it.";
+return`<li><details data-f="${esc(f.id)}"><summary>${tag}<b>${esc(f.title)}</b><span></span><span class="muted">${when}</span></summary><div class="body">${f.summary?`<p>${esc(f.summary)}</p>`:""}${f.reach?`<h4>How a user gets to it</h4><p>${esc(f.reach)}</p>`:""}${f.gotchas?`<h4>Gotchas</h4><p>${esc(f.gotchas)}</p>`:""}${l?evidenceHtml(l.evidence,l.runId):""}</div></details></li>`}).join("")+(F.unknown?.length?`<li class="muted">Checks name features that aren't in the map: ${F.unknown.map(esc).join(", ")}.</li>`:"");
+for(const d of el.querySelectorAll("details"))d.addEventListener("toggle",()=>{if(d.open)hydrate(d)},{once:true})}
+function pill(){const p=$("pill"),t=$("pillT");p.className="pill"+(S.running?" running":S.viewing?(S.viewing.ok?" ok":" bad"):"");t.textContent=S.running?"Running":S.viewing?(S.viewing.ok?"Landed":"Failed at "+(stations().find(s=>s.id===S.viewing.failedStation)?.label||S.viewing.failedStation)):"Idle";$("runBtn").disabled=S.running||!S.config}
+function hist(){$("hist").innerHTML=S.runs.length?S.runs.map(r=>`<li><button data-id="${esc(r.id)}" aria-current="${S.viewing?.id===r.id}"><span class="tag ${r.ok?"t-pass":"t-fail"}">${r.ok?"landed":"failed"}</span><span>${new Date(r.startedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"})}<span class="muted"> · ${esc(r.trigger)}</span></span><span class="muted">${fmt(r.ms)}</span></button></li>`).join(""):`<li class="muted">No runs yet.</li>`}
+$("hist").addEventListener("click",async e=>{const b=e.target.closest("button[data-id]");if(!b||S.running)return;const r=await fetch("/api/runs/"+encodeURIComponent(b.dataset.id)).then(r=>r.json());S.viewing=r;fromRun(r);S.sel=r.failedStation||null;draw();detail();pill();hist()});
+function spark(pts,base){if(!pts||pts.length<2)return"";const W=260,H=34,vs=pts.map(p=>p.value),max=Math.max(base||0,...vs,1),x=i=>(i/(pts.length-1))*(W-4)+2,y=v=>H-3-(v/max)*(H-8);let d=`M${x(0)} ${y(vs[0])}`;vs.forEach((v,i)=>{if(i)d+=` H${x(i)} V${y(v)}`});const by=y(base||0);return`<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${by}" y2="${by}" stroke="#ff4d6d" stroke-opacity=".5" stroke-dasharray="3 4"/><path d="${d}" fill="none" stroke="#5be3d0" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+function lessons(){const el=$("lessons");const rules=(S.config?.rules||[]).map(r=>{const pts=S.metrics["rule:"+r.id]||[];const cur=pts.length?pts.at(-1).value:null;return{...r,pts,cur,quiet:r.baseline===0&&(cur===0||cur==null)&&pts.every(p=>p.value===0)}});
+rules.sort((a,b)=>((b.cur??0)>b.baseline)-((a.cur??0)>a.baseline)||(b.cur??0)-(a.cur??0));
+const card=(id,cur,base,msg,pts)=>`<li><div class="lh"><b>${esc(id)}</b><span class="num ${cur==null?"":base!=null&&cur>base?"over":cur===0?"zero":""}">${cur==null?"–":cur}${base!=null?`<span class="muted" style="font:500 12px Inter"> / ${base}</span>`:""}</span></div><div class="msg">${esc(msg)}</div>${spark(pts,base||0)}</li>`;
+const items=rules.filter(r=>!r.quiet).map(r=>card(r.id,r.cur,r.baseline,r.message,r.pts));
+const c=S.metrics.comments;if(c&&c.length)items.push(card("comments",c.at(-1).value,null,"Comment lines in the comment-budget paths. Lauren's repo went from 65,824 to 1,227.",c));
+const quiet=rules.filter(r=>r.quiet);if(quiet.length)items.push(`<li><div class="lh"><b>Holding at zero</b><span class="num zero">${quiet.length}</span></div><div class="msg">${quiet.map(r=>`<span title="${esc(r.message)}" class="mono" style="display:inline-block;margin:4px 8px 0 0;color:#5be3d0">${esc(r.id)}</span>`).join("")}</div></li>`);
+el.innerHTML=items.length?items.join(""):`<li class="muted">No rules yet. Each time you correct an agent for the same mistake twice, add a rule to factory.config.json with a message saying what to do instead.</li>`}
+function log(t,c){const d=document.createElement("div");d.className=c||"";d.textContent=`${new Date().toLocaleTimeString("en-GB")}  ${t}`;$("log").appendChild(d);$("log").scrollTop=$("log").scrollHeight}
+const label=id=>stations().find(s=>s.id===id)?.label||id;
+function onEvent(ev){
+if(ev.type==="run:start"){S.running=true;S.viewing=null;blankRun();S.ship="launch";S.sel=null;draw();log(`Run started by ${ev.trigger==="claude-code"?"Claude Code":ev.trigger}.`,"r")}
+if(ev.type==="station:start"){S.status[ev.station]="running";draw();log(`${label(ev.station)}: started.`)}
+if(ev.type==="check:start"){const c=(S.checks[ev.station]||[]).find(c=>c.name===ev.check);if(c)c.state="running";if(S.sel===ev.station)detail()}
+if(ev.type==="check:end"){const c=(S.checks[ev.station]||[]).find(c=>c.name===ev.check);if(c){c.state=ev.ok?"pass":"fail";c.ms=ev.ms}log(`${label(ev.station)} › ${ev.check}: ${ev.ok?"passed":"failed"} in ${fmt(ev.ms)}.`,ev.ok?"p":"f");if(S.sel===ev.station)detail()}
+if(ev.type==="station:end"){S.status[ev.station]=ev.ok?"pass":"fail";if(!ev.ok)S.ship="repair";draw()}
+if(ev.type==="station:skip"){S.status[ev.station]="skip";draw()}
+if(ev.type==="run:end"){S.ship=ev.ok?"landed":"repair";moveShip();log(ev.ok?`Landed in ${fmt(ev.ms)}.`:`Stopped at the repair dock: ${label(ev.failedStation)} failed.`,ev.ok?"p":"f");fetch("/api/runs/"+ev.runId).then(r=>r.json()).then(r=>{S.viewing=r;fromRun(r);if(!S.sel&&!r.ok)S.sel=r.failedStation}).finally(()=>{S.running=false;draw();detail();pill()});fetch("/api/state").then(r=>r.json()).then(j=>{S.runs=j.runs;S.metrics=j.metrics||{};S.config=j.config||S.config;S.features=j.features;S.hookInstalled=j.hookInstalled;hist();lessons();features();setup()})}
+if(ev.type==="run:error"){S.running=false;log(`Run error: ${ev.message}`,"f")}
+pill();if(!S.sel)detail()}
+async function boot(){const j=await fetch("/api/state").then(r=>r.json());S.config=j.config;S.stages=j.config?.stages||[];S.runs=j.runs;S.metrics=j.metrics||{};S.features=j.features;S.hookInstalled=j.hookInstalled;$("proj").textContent=j.config?.name||"Verification factory";$("root").textContent=j.root;document.title=(j.config?.name||"Project")+" · Verification Factory";
+if(j.configError){$("banner").hidden=false;$("banner").textContent=j.configError}
+S.running=j.running;S.viewing=j.latest;fromRun(j.latest);if(j.latest&&!j.latest.ok)S.sel=j.latest.failedStation;draw();detail();pill();hist();lessons();features();setup();
+log(j.latest?`Loaded. Latest run ${j.latest.ok?"landed":"failed"}.`:"Loaded. No runs yet.");
+if(location.hash==="#still"){$("live").textContent="snapshot";return}
+const es=new EventSource("/events?from="+j.offset);es.onopen=()=>{$("live").className="live on";$("live").textContent="live"};es.onerror=()=>{$("live").className="live off";$("live").textContent="reconnecting"};es.onmessage=m=>{try{onEvent(JSON.parse(m.data))}catch(e){}}}
+$("runBtn").addEventListener("click",async()=>{$("runBtn").disabled=true;const r=await fetch("/api/run",{method:"POST",headers:{"x-factory":"1"}});if(r.status!==202){const j=await r.json().catch(()=>({}));log(j.error||"Couldn't start a run.","f");pill()}});
+boot().catch(e=>{$("banner").hidden=false;$("banner").textContent="Can't reach the factory server. Is \"factory dashboard\" still running?"});
+}
+</script>
+</body>
+</html>

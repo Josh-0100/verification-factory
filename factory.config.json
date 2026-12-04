@@ -1,0 +1,176 @@
+{
+  "name": "verification-factory",
+  "features": "features",
+  "rules": [
+    {
+      "id": "src-never-imports-cli",
+      "type": "boundary",
+      "from": "src",
+      "cannotImport": [
+        "bin"
+      ],
+      "message": "src/ is the library and bin/factory.mjs is its only front door. Move the shared code into src/ and import it from bin/, not the other way round."
+    },
+    {
+      "id": "model-stays-pure",
+      "type": "boundary",
+      "from": "src/model",
+      "cannotImport": [
+        "src/runner.mjs",
+        "src/server.mjs",
+        "src/hook.mjs",
+        "src/store.mjs",
+        "node:fs",
+        "node:fs/promises",
+        "node:child_process",
+        "fs",
+        "child_process"
+      ],
+      "message": "The model must stay a pure function of its inputs so it can be checked exhaustively. Pass data in and return results; let the caller do file or process work."
+    },
+    {
+      "id": "no-runtime-dependencies",
+      "type": "boundary",
+      "from": ".",
+      "cannotImport": [
+        "npm:*"
+      ],
+      "allowIn": [
+        "test",
+        "node_modules"
+      ],
+      "message": "This package has no runtime dependencies. Use a node: built-in, or write the small piece you need in src/."
+    },
+    {
+      "id": "no-timer-fixes",
+      "type": "pattern",
+      "pattern": "\\bset(Timeout|Interval|Immediate)\\s*\\(",
+      "paths": [
+        "src",
+        "bin"
+      ],
+      "allowIn": [
+        "src/runner.mjs",
+        "src/server.mjs",
+        "src/evidence.mjs"
+      ],
+      "message": "Don't fix ordering or timing with a timer. Wait for the event you actually need, such as a child process 'close' or a promise, so the cause is fixed rather than hidden."
+    },
+    {
+      "id": "only-the-cli-prints",
+      "type": "pattern",
+      "pattern": "\\bconsole\\.(log|error|warn|info)\\s*\\(",
+      "paths": [
+        "src"
+      ],
+      "message": "src/ returns results and bin/factory.mjs prints them. Return the text, or record it as an event with appendEvent so the dashboard shows it."
+    },
+    {
+      "id": "exit-code-not-exit",
+      "type": "pattern",
+      "pattern": "\\bprocess\\.exit\\s*\\(",
+      "paths": [
+        "src",
+        "bin"
+      ],
+      "message": "Set process.exitCode instead of calling process.exit(), so pending output and file writes finish first."
+    }
+  ],
+  "stages": [
+    {
+      "id": "codebase",
+      "label": "Architecture rules",
+      "layer": "codebase",
+      "checks": [
+        {
+          "name": "rules",
+          "run": "node bin/factory.mjs check rules",
+          "features": [
+            "architecture-rules"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "static",
+      "label": "Static orbit",
+      "layer": "static",
+      "checks": [
+        {
+          "name": "syntax",
+          "run": "node bin/factory.mjs check syntax bin src test"
+        },
+        {
+          "name": "tests",
+          "run": "node --test",
+          "features": [
+            "claude-code-hook",
+            "architecture-rules",
+            "ratchet"
+          ]
+        }
+      ]
+    },
+    {
+      "parallel": [
+        {
+          "id": "runtime",
+          "label": "Runtime check",
+          "layer": "verification",
+          "checks": [
+            {
+              "name": "dashboard smoke",
+              "run": "node bin/factory.mjs check smoke",
+              "features": [
+                "live-dashboard"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "formal",
+          "label": "Formal check",
+          "layer": "verification",
+          "checks": [
+            {
+              "name": "lock prevents lost edits (3 people)",
+              "run": "node bin/factory.mjs model --people 3 --lock --expect-hold",
+              "features": [
+                "lost-update-model"
+              ]
+            },
+            {
+              "name": "statechart with the lock (2 people)",
+              "run": "node bin/factory.mjs model --people 2 --lock --expect-hold",
+              "features": [
+                "lost-update-model"
+              ]
+            },
+            {
+              "name": "checker finds the bug without it",
+              "run": "node bin/factory.mjs model --people 2 --expect-bug",
+              "features": [
+                "lost-update-model"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sweep",
+      "label": "Debris sweep",
+      "layer": "prose",
+      "checks": [
+        {
+          "name": "comment budget",
+          "run": "node bin/factory.mjs check comments --max 0 bin src"
+        }
+      ]
+    }
+  ],
+  "hook": {
+    "block": true,
+    "maxRetries": 3
+  }
+}

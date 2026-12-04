@@ -1,0 +1,37 @@
+{
+  "name": "verification-factory",
+  "version": "0.1.0",
+  "description": "Make every change prove it works before it lands. A live space-themed dashboard of your project's checks, triggered by Claude Code.",
+  "type": "module",
+  "bin": {
+    "factory": "bin/factory.mjs",
+    "verification-factory": "bin/factory.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "ui",
+    "kit",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "factory": "node bin/factory.mjs run",
+    "dashboard": "node bin/factory.mjs dashboard"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "keywords": [
+    "verification",
+    "claude-code",
+    "agents",
+    "ci",
+    "model-checking",
+    "tla+",
+    "dashboard"
+  ],
+  "author": "Josh Hinder",
+  "license": "MIT"
+}

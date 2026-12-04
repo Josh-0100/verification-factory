@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { readFile, appendFile, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
+import { runPipeline, BusyError } from "../src/runner.mjs";
+import { handleStop, readStdinJson, installHook } from "../src/hook.mjs";
+import { createFactoryServer, listen } from "../src/server.mjs";
+import { listRuns, readRun } from "../src/store.mjs";
+import { commentsCheck } from "../src/checks/comments.mjs";
+import { smokeCheck } from "../src/checks/smoke.mjs";
+import { rulesCheck } from "../src/checks/rules.mjs";
+import { ratchet } from "../src/ratchet.mjs";
+import { checkLostUpdate } from "../src/model/lost-update.mjs";
+import { lostUpdateChart } from "../src/model/mermaid.mjs";
+import { pageCheck } from "../src/checks/page.mjs";
+import { writeFile } from "node:fs/promises";
+
+const HELP = `verification-factory: every change proves it works before it lands.
+
+Usage: factory <command> [options]
+
+  init                 Detect lint, types and tests, and write ${CONFIG_FILE}
+  run                  Run every station now and print the result
+  dashboard            Open the live dashboard (default port 4321, --port N, --no-open)
+  hook install         Make Claude Code run the factory each time it finishes a change
+  hook                 What Claude Code calls (reads the Stop hook input on stdin)
+  status               Show the latest runs
+  ratchet              Lower rule baselines and comment budgets to today's counts (never raises them)
+  check rules                      Fail if an architecture rule has more hits than its baseline
+  check comments --max N [paths]   Fail if comment lines exceed a budget
+  check syntax [paths]             Fail if any .js or .mjs file has a syntax error
+  check smoke                      Start the dashboard and check its API and safety rules
+  check page <url> [--expect text] [--status N]
+                                   Load a page, check its status and text, and save a screenshot
+  model [--people N] [--lock] [--expect-bug|--expect-hold]
+                       Model-check the lost-update example and print the bug path
+
+Run any command from the project's root folder, or pass --root <path>.`;
+
+const args = process.argv.slice(2);
+const flag = (name) => args.includes(name);
+const opt = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
+};
+const positional = (from) => {
+  const out = [];
+  for (let i = from; i < args.length; i++) {
+    if (args[i].startsWith("--")) {
+      if (["--max", "--port", "--root", "--people", "--expect", "--status", "--chart"].includes(args[i])) i++;
+      continue;
+    }
+    out.push(args[i]);
+  }
+  return out;
+};
+const root = resolve(opt("--root", process.cwd()));
+const C = process.stdout.isTTY ? { ok: "\x1b[36m", bad: "\x1b[31m", dim: "\x1b[2m", off: "\x1b[0m" } : { ok: "", bad: "", dim: "", off: "" };
+
+function printEvent(ev) {
+  if (ev.type === "station:start") process.stdout.write(`→ ${ev.station}\n`);
+  if (ev.type === "check:end") process.stdout.write(`  ${ev.ok ? C.ok + "pass" : C.bad + "FAIL"}${C.off} ${ev.check} ${C.dim}${(ev.ms / 1000).toFixed(1)}s${C.off}\n`);
+  if (ev.type === "station:skip") process.stdout.write(`${C.dim}  skip ${ev.station}${C.off}\n`);
+}
+
+function printFailures(run) {
+  for (const s of run.stations) for (const c of s.checks.filter((c) => !c.ok)) {
+    process.stdout.write(`\n${C.bad}${s.label} › ${c.name}${C.off} (${c.run})\n${c.output.trim().split("\n").slice(-25).join("\n")}\n`);
+  }
+}
+
+async function main() {
+  const [cmd, sub] = args;
+  if (!cmd || cmd === "help" || flag("--help")) return console.log(HELP);
+
+  if (cmd === "init") {
+    const exists = await stat(join(root, CONFIG_FILE)).then(() => true, () => false);
+    if (exists && !flag("--force")) {
+      console.log(`${CONFIG_FILE} already exists. Use --force to replace it.`);
+      return;
+    }
+    const cfg = await detectConfig(root);
+    await writeConfig(root, cfg);
+    const gi = join(root, ".gitignore");
+    const cur = await readFile(gi, "utf8").catch(() => "");
+    if (!/^\.factory\/?$/m.test(cur)) await appendFile(gi, `${cur && !cur.endsWith("\n") ? "\n" : ""}.factory/\n`);
+    console.log(`Wrote ${CONFIG_FILE} with ${cfg.stages.length} stages:`);
+    for (const st of cfg.stages) for (const s of st.parallel ?? [st]) console.log(`  ${s.label}: ${s.checks.map((c) => c.run).join(", ")}`);
+    console.log(`\nNext: "factory run" to try it, then "factory hook install" and "factory dashboard".`);
+    return;
+  }
+
+  if (cmd === "run") {
+    const config = await loadConfig(root);
+    const run = await runPipeline(root, config, { trigger: "cli", onEvent: printEvent });
+    if (!run.ok) printFailures(run);
+    console.log(`\n${run.ok ? C.ok + "Landed" : C.bad + "Repair dock: " + run.failedStation}${C.off} ${C.dim}in ${(run.ms / 1000).toFixed(1)}s, run ${run.id}${C.off}`);
+    process.exitCode = run.ok ? 0 : 1;
+    return;
+  }
+
+  if (cmd === "hook" && sub === "install") {
+    await loadConfig(root);
+    const r = await installHook(root);
+    console.log(r.changed ? `Added a Stop hook to ${r.file}. Restart Claude Code in this project to pick it up.` : `The factory hook is already in ${r.file}.`);
+    return;
+  }
+
+  if (cmd === "hook") {
+    const input = await readStdinJson();
+    const hookRoot = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || root);
+    try {
+      const r = await handleStop(hookRoot, input);
+      if (r.action === "block") process.stdout.write(JSON.stringify({ decision: "block", reason: r.reason }));
+    } catch (e) {
+      if (!(e instanceof ConfigError)) process.stderr.write(`verification-factory hook error: ${e.message}\n`);
+    }
+    return;
+  }
+
+  if (cmd === "dashboard" || cmd === "ui") {
+    await stat(join(root, CONFIG_FILE)).catch(() => {
+      throw new ConfigError(`No ${CONFIG_FILE} here. Run "factory init" first.`);
+    });
+    const server = createFactoryServer(root);
+    const port = await listen(server, Number(opt("--port", 4321)));
+    const url = `http://localhost:${port}`;
+    console.log(`Verification factory dashboard: ${url}\nWatching ${root}\nPress Ctrl+C to stop.`);
+    if (!flag("--no-open") && process.platform === "darwin") spawn("open", [url], { stdio: "ignore", detached: true }).unref();
+    return;
+  }
+
+  if (cmd === "status") {
+    const runs = await listRuns(root, 10);
+    if (!runs.length) return console.log("No runs yet. Try \"factory run\".");
+    for (const r of runs) console.log(`${r.ok ? C.ok + "landed" : C.bad + "failed"}${C.off}  ${new Date(r.startedAt).toLocaleString("en-GB")}  ${r.trigger.padEnd(11)} ${r.failedStation ? "at " + r.failedStation : ""}`);
+    const latest = await readRun(root, runs[0].id);
+    if (latest && !latest.ok) printFailures(latest);
+    return;
+  }
+
+  if (cmd === "check" && sub === "comments") {
+    const max = Number(opt("--max", "0"));
+    const paths = positional(2);
+    const r = await commentsCheck(root, paths.length ? paths : ["."], max, process.env.FACTORY_RUN_ID);
+    console.log(r.output);
+    process.exitCode = r.ok ? 0 : 1;
+    return;
+  }
+
+  if (cmd === "check" && sub === "syntax") {
+    const paths = positional(2);
+    const files = await listSourceFiles(root, paths.length ? paths : ["."], [".js", ".mjs", ".cjs"]);
+    let bad = 0;
+    for (const f of files) {
+      const r = await new Promise((res) => {
+        const p = spawn(process.execPath, ["--check", join(root, f)], { stdio: ["ignore", "ignore", "pipe"] });
+        let err = "";
+        p.stderr.on("data", (d) => (err += d));
+        p.on("close", (code) => res({ code, err }));
+      });
+      if (r.code !== 0) {
+        bad++;
+        console.log(`FAIL ${f}\n${r.err.trim()}`);
+      }
+    }
+    console.log(`${files.length - bad} of ${files.length} files parse.`);
+    process.exitCode = bad ? 1 : 0;
+    return;
+  }
+
+  if (cmd === "check" && sub === "rules") {
+    const r = await rulesCheck(root, await loadConfig(root), process.env.FACTORY_RUN_ID);
+    console.log(r.output);
+    process.exitCode = r.ok ? 0 : 1;
+    return;
+  }
+
+  if (cmd === "ratchet") {
+    const r = await ratchet(root);
+    for (const c of r.changes) console.log(`${C.ok}lowered${C.off}  ${c}`);
+    for (const h of r.held) console.log(`${C.bad}held${C.off}     ${h}`);
+    if (!r.changes.length && !r.held.length) console.log("Every baseline already matches today's count.");
+    if (r.changes.length) console.log(`\nUpdated ${CONFIG_FILE}. Commit it so the lower numbers stick.`);
+    return;
+  }
+
+  if (cmd === "check" && sub === "page") {
+    const url = positional(2)[0];
+    if (!url) throw new ConfigError('Give a URL: factory check page http://localhost:3000 --expect "Welcome"');
+    const r = await pageCheck(url, { expect: opt("--expect", null), status: opt("--status", null), evidenceDir: process.env.FACTORY_EVIDENCE_DIR });
+    console.log(r.output);
+    process.exitCode = r.ok ? 0 : 1;
+    return;
+  }
+
+  if (cmd === "check" && sub === "smoke") {
+    const r = await smokeCheck(root, process.env.FACTORY_EVIDENCE_DIR);
+    console.log(r.output);
+    process.exitCode = r.ok ? 0 : 1;
+    return;
+  }
+
+  if (cmd === "model") {
+    const people = Number(opt("--people", "2"));
+    const lock = flag("--lock");
+    const r = checkLostUpdate(people, lock);
+    const names = ["Amira", "Ben", "Cai", "Dee"];
+    console.log(`Lost-update model: ${people} people, version check ${lock ? "on" : "off"}. ${r.states} states, ${r.edges} steps explored.`);
+    if (r.holds) console.log("Invariant NoLostUpdate holds in every reachable state.");
+    else {
+      console.log("Invariant NoLostUpdate is broken. Shortest path:");
+      r.path.forEach((a, i) => console.log(`  ${i + 1}. ${names[a.i]} ${{ open: "opens the record", save: "saves", reject: "is refused", retry: "reloads" }[a.k]}${a.k === "save" && a.saw !== a.v ? ` over v${a.v}, having seen v${a.saw}` : ""}`));
+    }
+    const chartFile = opt("--chart", process.env.FACTORY_EVIDENCE_DIR ? join(process.env.FACTORY_EVIDENCE_DIR, "statechart.mmd") : null);
+    if (chartFile && r.states <= 40) {
+      await writeFile(resolve(root, chartFile), lostUpdateChart(r, names.slice(0, people), { title: `${people} people, version check ${lock ? "on" : "off"}` }));
+      console.log(`Statechart saved to ${chartFile}.`);
+    } else if (chartFile) console.log(`${r.states} states is too many to chart clearly. Use --people 2 for a chart.`);
+    const ok = flag("--expect-bug") ? !r.holds : flag("--expect-hold") ? r.holds : r.holds;
+    process.exitCode = ok ? 0 : 1;
+    return;
+  }
+
+  console.error(`Unknown command "${args.join(" ")}".\n`);
+  console.log(HELP);
+  process.exitCode = 2;
+}
+
+main().catch((e) => {
+  console.error(e instanceof ConfigError || e instanceof BusyError ? e.message : e.stack);
+  process.exitCode = 2;
+});

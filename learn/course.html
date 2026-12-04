@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Flight School</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a patient flight-school manual for one student who wants to defend his own setup
+   IDEA a pilot's training manual: modules, each ending in a check ride you answer before the instructor speaks
+   PICTURE a live state-space map you fly by hand, then watch the checker explore every route
+   COLOUR the factory's deep space ground, starlight ink, thruster orange for actions, teal for correct, red for bugs
+   TYPE Chakra Petch for headings, Inter for reading, JetBrains Mono for code
+   LAYOUT sticky module strip, one band per module, text beside its drawing; stacked on a phone */
+:root{color-scheme:dark;--bg:#060a1c;--bg2:#0b1230;--panel:#111a3d;--line:#24306a;--ink:#e9edff;--mut:#a3add9;--acc:#ff7a3d;--ok:#5be3d0;--bad:#ff4d6d;--ver:#ffc24b;--code:#7aa2ff;--pro:#c792ea}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-top:6px}
+h3{font-size:20px;margin-top:22px}
+p{margin:.55em 0 0;max-width:70ch}
+ul,ol{max-width:70ch;padding-left:22px}
+li{margin:4px 0}
+a{color:var(--ok)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+code{color:#ffd7c2;overflow-wrap:anywhere}
+pre{background:#070b20;border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;color:#d6dcff;margin:12px 0 0;line-height:1.5}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.alt{background:var(--bg2)}
+.lede{color:var(--mut);font-size:18px}
+.kick{color:var(--acc);font:600 15px "Chakra Petch",sans-serif}
+nav{position:sticky;top:0;z-index:5;background:rgba(6,10,28,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);scrollbar-width:thin}
+nav a{flex:none;text-decoration:none;color:var(--mut);font-size:14px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+nav a.done{color:#062420;background:var(--ok);border-color:var(--ok)}
+.grid{display:grid;gap:24px;margin-top:14px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h3{margin-top:0}
+.key{border-left:4px solid var(--acc);background:#1a1530;padding:12px 16px;border-radius:0 10px 10px 0;margin-top:14px;max-width:72ch}
+.q{margin-top:18px}
+.q .stem{font-weight:600}
+.opts{display:grid;gap:8px;margin-top:10px}
+.opt{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);line-height:1.4}
+.opt:hover{border-color:var(--mut)}
+.opt:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.opt.right{border-color:var(--ok);background:#0c2b2b}
+.opt.wrong{border-color:var(--bad);background:#2c0e1a}
+.why{margin-top:10px;font-size:15.5px;color:#d7ddff;display:none}
+.why.show{display:block}
+.eb textarea{width:100%;min-height:96px;margin-top:10px;font:16px/1.5 Inter,sans-serif;color:var(--ink);background:#070b20;border:1px solid var(--line);border-radius:10px;padding:10px}
+.eb textarea:focus-visible{outline:2px solid var(--ok)}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mut)}
+button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.go{background:var(--acc);border-color:var(--acc);color:#1b0a00}
+.model{display:none;margin-top:10px;border-left:3px solid var(--ok);padding-left:12px;color:#d7ddff;font-size:15.5px}
+.model.show{display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.got{display:flex;gap:10px;align-items:center;margin-top:20px;font-weight:600;min-height:44px;cursor:pointer}
+.got input{width:22px;height:22px;accent-color:var(--ok)}
+.pyr{display:grid;gap:6px;justify-items:center}
+.pyr div{border-radius:8px;padding:8px 12px;color:#0a0d22;text-align:center;font-size:14px;line-height:1.35}
+.pyr b{font-family:"Chakra Petch",sans-serif;font-size:16px}
+.fig{position:relative;min-height:380px;border:1px solid var(--line);border-radius:12px;background:radial-gradient(110% 80% at 70% 0,#171d52 0,#0a0f2e 55%,#060a1c 100%);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{font-family:Inter,sans-serif;paint-order:stroke;stroke:#070b20;stroke-width:4px}
+.sn{cursor:pointer}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:8px;margin-top:12px}
+.status{font-family:"JetBrains Mono",monospace;font-size:14px;background:#070b20;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:12px;white-space:pre-wrap}
+.lost{color:var(--bad);font-weight:600}
+.held{color:var(--ok);font-weight:600}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#062420}
+table{width:100%;border-collapse:collapse;font-size:15.5px;margin-top:12px}
+th{text-align:left;color:var(--mut);font-size:13px;font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid #1a2350;vertical-align:top}
+.scroll2{overflow-x:auto}
+.obj{margin-top:16px}
+.obj summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.lim{border-left:3px solid var(--ver);padding-left:12px;margin-top:8px;color:#f6e3b4;font-size:15.5px}
+.gl dt{font-weight:600;margin-top:10px;color:#ffd7c2;font-family:"JetBrains Mono",monospace;font-size:14.5px}
+.gl dd{margin:2px 0 0;color:#d7ddff}
+.gl{columns:2 22em;column-gap:32px}
+.gl div{break-inside:avoid}
+.note{font-size:14px;color:var(--mut)}
+@media(max-width:600px){body{font-size:16px}.fig{min-height:420px}table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid #1a2350}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:18px"><div class="wrap">
+<h1>Factory flight school</h1>
+<p class="lede">Ten short modules that take you from "why verify at all" to defending your setup to an interviewer, a lecturer or Lauren Tan herself. Each one explains one idea, then asks you first. Commit to an answer before you open anything.</p>
+<p class="note">About 90 minutes in total. Do one or two modules a sitting, then review the Anki deck on your 1-3-7-14 cycle.</p>
+</div></header>
+<nav aria-label="Modules"><div class="scroll" id="nav"></div></nav>
+
+<section class="band" id="m1"><div class="wrap">
+<div class="kick">Module 1</div>
+<h2>Why verify at all</h2>
+<div class="grid">
+<div>
+<p>An agent can write a feature in minutes. The slow part is knowing whether it works. In the lecture, Cindy Sridharan says about 70% of her daily tokens go on verifying patches and only 20 to 30% on writing them, and that verification is what fixed her problems with agent code.</p>
+<p>The question changes from "is this code good?" to "<b>what proves this code works?</b>". Proof means something that can fail: a test, a type error, a screenshot of the real app, a model checker's report. A confident explanation is not proof, because it reads the same whether it is true or not.</p>
+<p>This matters more for you than for most people, because Claude Code writes most of your code. You can't vouch for every line. You can make sure every line passed checks that would have caught it.</p>
+<div class="key"><b>The one sentence to remember:</b> you trust code because a check proved it, not because of who wrote it. That includes your own code.</div>
+</div>
+<div class="card">
+<h3>Check ride</h3>
+<div class="q" data-q="m1a"></div>
+<div class="eb" data-eb="m1e"></div>
+</div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m1">I can explain this without notes</label>
+</div></section>
+
+<section class="band alt" id="m2"><div class="wrap">
+<div class="kick">Module 2</div>
+<h2>The poteto pyramid: order checks by cost</h2>
+<div class="grid">
+<div>
+<p>Lauren's answer to "how do I trust my agents more?" is an upside-down pyramid. The wide top is cheap and runs on every change. The narrow tip is your attention: the most expensive check, so it comes last and only sees work that already passed everything above it.</p>
+<ol>
+<li><b>Codebase.</b> Good API design, architecture, refactoring. A well-shaped codebase makes the wrong change hard to write in the first place.</li>
+<li><b>Static analysis.</b> Lints, types, compilers, tests, CI. Runs in seconds, never gets tired.</li>
+<li><b>Verification.</b> Runtime (drive the real app) and formal (check every possible case in a model).</li>
+<li><b>Prose.</b> Rules, skills, AGENTS.md or CLAUDE.md. Useful, but nothing fails when an agent ignores them.</li>
+<li><b>Human review.</b> You.</li>
+</ol>
+<p>The ordering is the argument. If a problem can be caught higher up, catching it lower down wastes the expensive resource. A missing semicolon should never reach your eyes.</p>
+</div>
+<div>
+<div class="pyr" id="pyr"></div>
+<div class="card" style="margin-top:16px"><h3>Check ride</h3><div class="q" data-q="m2a"></div><div class="q" data-q="m2b"></div></div>
+</div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m2">I can explain this without notes</label>
+</div></section>
+
+<section class="band" id="m3"><div class="wrap">
+<div class="kick">Module 3</div>
+<h2>Static analysis, and why a check must be able to fail</h2>
+<div class="grid">
+<div>
+<p><b>Lint</b> checks style and known bug patterns without running the code. <b>Types</b> check that values are used as what they are, so passing a string where a number belongs is an error before anything runs. <b>Tests</b> run the code on cases someone wrote and compare the output. <b>CI</b> (continuous integration) runs all of them on every push, so nobody can skip them.</p>
+<p>The trap: a test can pass because the code is right, or because the test checks nothing. The pstack skill puts it plainly: a check you have never seen fail proves nothing.</p>
+<p>So when the factory set up your tests, it also ran a <b>mutation</b>: it deliberately broke the code and confirmed the tests went red. On the localhost project, I removed the version check from <code>src/checker.js</code>. Two of the three tests failed. Then I put it back and all three passed. That one experiment is the evidence that the tests guard something.</p>
+<pre>// the line the mutation removed
+if (versionCheck &amp;&amp; stale) {
+  pc[i] = "rejected";</pre>
+</div>
+<div class="card">
+<h3>Check ride</h3>
+<div class="q" data-q="m3a"></div>
+<div class="q" data-q="m3b"></div>
+<div class="eb" data-eb="m3e"></div>
+</div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m3">I can explain this without notes</label>
+</div></section>
+
+<section class="band alt" id="m4"><div class="wrap">
+<div class="kick">Module 4</div>
+<h2>Runtime verification: drive the real app</h2>
+<div class="grid">
+<div>
+<p>Unit tests call functions directly. Runtime verification uses the app the way a user does and captures evidence. Lauren's version has two parts:</p>
+<ul>
+<li><b>A feature map.</b> For each feature: what exists, how a user reaches it, and what end state proves it works.</li>
+<li><b>A way to drive the real app.</b> A command-line tool or a browser script that clicks, types and screenshots, for example <code>app aria-click --accessible-name "Settings"</code>, then <code>app screenshot proof.png</code>.</li>
+</ul>
+<p>Together they let the agent check its own work. <code>/pstack:create-verification-skill</code> builds this for a repo as a skill with five parts: <b>Launch</b> (start the app until it is usable), <b>Doctor</b> (is this instance worth driving?), <b>Drive</b> (the real steps), <b>Evidence</b> (what to capture) and <b>Cleanup</b> (shut down what it started, keep the proof).</p>
+<p>Its proof standards are worth memorising: use the real user path, not test-only shortcuts; capture the action and the result, not just the final screen; check side effects like rows written or emails sent.</p>
+</div>
+<div class="card">
+<h3>Check ride</h3>
+<div class="q" data-q="m4a"></div>
+<div class="q" data-q="m4b"></div>
+</div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m4">I can explain this without notes</label>
+</div></section>
+
+<section class="band" id="m5"><div class="wrap">
+<div class="kick">Module 5</div>
+<h2>Formal verification: states, steps and rules</h2>
+<p>This is the part most people find hardest, so build it from four words.</p>
+<div class="grid">
+<div>
+<ul>
+<li><b>State:</b> a snapshot of everything that matters. Here: the record's version number, and for each person whether they are idle, editing, done or rejected, and which version they saw.</li>
+<li><b>Action:</b> one thing that can happen and change the state. "Amira opens the record." "Ben saves."</li>
+<li><b>Interleaving:</b> one order the actions happen in. Two people acting at once produce many possible orders, and bugs hide in the rare ones.</li>
+<li><b>Invariant:</b> a rule that must be true in every state you can reach. Here: <i>no saved edit is ever silently lost</i>.</li>
+</ul>
+<p>A <b>model checker</b> starts from the first state, tries every action, records every new state, and keeps going until nothing new appears. If any reachable state breaks the invariant, it reports the shortest path there. That path is called a <b>counterexample</b>.</p>
+<p>Tests check the cases someone thought to write. A model checker checks every case within the model's limits. That is the difference to defend.</p>
+<div class="key">Fly it yourself below. Make Amira and Ben's edits collide by hand, then press <b>Explore every order</b> and watch the checker find all of them.</div>
+</div>
+<div class="card"><h3>Check ride</h3><div class="q" data-q="m5a"></div><div class="q" data-q="m5b"></div></div>
+</div>
+
+<h3>Simulator: one shared record, two people</h3>
+<div class="row"><span class="note">Save rule:</span><div class="seg"><button id="lockOff" aria-pressed="true">Save whatever you have</button><button id="lockOn" aria-pressed="false">Check the version first</button></div></div>
+<div class="grid" style="margin-top:8px">
+<div class="fig" id="sfig"><svg id="sgraph" role="img" aria-label="State space graph: each circle is one possible state of the record and the two editors, arrows are actions, red circles are states where an edit was lost."></svg></div>
+<div>
+<div class="ctl" id="acts"></div>
+<div class="status" id="sstat"></div>
+<div class="row"><button id="sreset">Start again</button><button class="go" id="explore">Explore every order</button></div>
+<p class="note" id="snote">Grey circles are states you haven't visited. Click any visited circle to see what it means.</p>
+</div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m5">I can explain this without notes</label>
+</div></section>
+
+<section class="band alt" id="m6"><div class="wrap">
+<div class="kick">Module 6</div>
+<h2>Reading the TLA+ spec line by line</h2>
+<div class="grid">
+<div>
+<p><b>TLA+</b> is Leslie Lamport's language for describing a system as states and actions. <b>TLC</b> is its model checker: it does what the simulator's "Explore every order" button does, for any spec you write. <code>/pstack:statechart</code> runs TLC and draws the result as a chart, with each broken rule's shortest path in plain English.</p>
+<p>Three pieces of notation unlock the whole file:</p>
+<ul>
+<li><code>pc'</code>, with a prime, means "the value of <code>pc</code> in the next state". An action is a rule about how the next state relates to this one.</li>
+<li><code>/\</code> is AND, <code>\/</code> is OR. <code>Next</code> is an OR of every action: a step is any one of them.</li>
+<li><code>UNCHANGED x</code> says x stays the same in this step. TLA+ makes you say so explicitly.</li>
+</ul>
+<p><b>Lean</b> is the other tool on the lecture slide. TLA+ model checking says "no bad state exists in this bounded model". A Lean proof says "this is true for every input, at every size", checked step by step. Proofs are stronger and much more work, so model checking is the usual first step.</p>
+</div>
+<div>
+<pre>Save(s) == /\ pc[s] = "editing"
+           /\ ~(VersionCheck /\ seen[s] # version)
+           /\ version' = version + 1
+           /\ lost' = (lost \/ seen[s] # version)
+           /\ pc' = [pc EXCEPT ![s] = "done"]
+           /\ UNCHANGED seen
+
+NoLostUpdate == ~lost</pre>
+<div class="card" style="margin-top:14px"><h3>Check ride</h3><div class="q" data-q="m6a"></div><div class="eb" data-eb="m6e"></div></div>
+</div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m6">I can explain this without notes</label>
+</div></section>
+
+<section class="band" id="m7"><div class="wrap">
+<div class="kick">Module 7</div>
+<h2>The model is not the code</h2>
+<div class="grid">
+<div>
+<p>A model checker proves things about the model. If the model doesn't match the code, the proof says nothing about your app. The pstack formal verification skill builds in four habits to close that gap:</p>
+<ul>
+<li><b>True to the code.</b> Every part of the model points at code a reviewer can open, and one step in the model is one indivisible step in the code.</li>
+<li><b>Replay the bug.</b> When the checker finds a path, run those steps against the real app. If the bug doesn't happen, treat the model as wrong until proven otherwise.</li>
+<li><b>Findings stay findings.</b> If the real code breaks the rule, report it. Never weaken the rule until it passes.</li>
+<li><b>Honest about scope.</b> Say what was checked and under which limits: "2 people, one record". A pass covers that, not the whole system.</li>
+</ul>
+<p>Then <code>/pstack:maintain-formal-verification-skill</code> keeps it honest over time. It records the commit where the model last matched the code, and after changes it labels each check as in sync, updated, bug or blocked.</p>
+</div>
+<div class="card"><h3>Check ride</h3><div class="q" data-q="m7a"></div><div class="q" data-q="m7b"></div></div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m7">I can explain this without notes</label>
+</div></section>
+
+<section class="band alt" id="m8"><div class="wrap">
+<div class="kick">Module 8</div>
+<h2>Comments are liabilities, and lessons become checks</h2>
+<div class="grid">
+<div>
+<h3 style="margin-top:6px">No comments</h3>
+<p>A comment can go out of date without anything failing, and agents read stale comments as truth. Worse, a long comment often excuses a workaround instead of fixing it. On one slide a quick fix ("release later, in case it comes back") was copied into a shared module and grew to 183 timers. On another, Lauren's repo went from 65,824 comments to 1,227.</p>
+<p><code>/pstack:no-comments</code> sends in an agent called Comment Sicko. It deletes comments except a short keep-list: licence headers, behaviour forced by something outside your control (a vendor, a platform, a protocol), doc comments that define a public API, and links to issues that explain such a constraint. For a surprise in your own code, it flags the code to rename, retype or restructure so the comment isn't needed.</p>
+<h3>Lessons become checks</h3>
+<p><code>/pstack:correct</code> handles mistakes you've corrected twice, and fixes each at the highest level that works: architecture (make it impossible), then types (make it fail to compile), then a lint whose error names the fix, then a test, and docs last, because nothing fails when an agent skips docs. The lecture chart showed these lessons climbing from 7 to 167 over four months.</p>
+</div>
+<div class="card"><h3>Check ride</h3><div class="q" data-q="m8a"></div><div class="q" data-q="m8b"></div><div class="eb" data-eb="m8e"></div></div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m8">I can explain this without notes</label>
+</div></section>
+
+<section class="band" id="m9"><div class="wrap">
+<div class="kick">Module 9</div>
+<h2>How your setup actually works</h2>
+<div class="grid">
+<div>
+<p>Each moving part, in plain words:</p>
+<ul>
+<li><b>A skill</b> is a folder with a <code>SKILL.md</code>: instructions in markdown that Claude Code loads when you type its name. No magic, just a written procedure.</li>
+<li><b>A plugin</b> bundles skills and agents so they install together. pstack is a plugin by Lauren Tan, shipped in Cursor's plugin repo.</li>
+<li><b>A marketplace</b> is a catalogue of plugins. <code>claude plugin marketplace add cursor/plugins</code> tells Claude Code where the catalogue is, then <code>claude plugin install pstack@cursor-plugins</code> installs one plugin from it.</li>
+<li><b>Manual-only skills.</b> pstack skills set <code>disable-model-invocation: true</code>, so they run only when you type <code>/pstack:name</code>. You stay in control of when the expensive ones run.</li>
+<li><b><code>~/.claude/CLAUDE.md</code></b> is read at the start of every session, in every project. Your factory rules live there, so every agent starts knowing them.</li>
+<li><b><code>/verification-factory</code></b> is the skill I wrote for you. It walks a new repo down the pyramid and runs pstack's skills at the right layers.</li>
+</ul>
+</div>
+<div class="card"><h3>Check ride</h3><div class="q" data-q="m9a"></div><div class="q" data-q="m9b"></div></div>
+</div>
+<label class="got"><input type="checkbox" data-mod="m9">I can explain this without notes</label>
+</div></section>
+
+<section class="band alt" id="m10"><div class="wrap">
+<div class="kick">Module 10</div>
+<h2>Defend it</h2>
+<p>Seven objections you are likely to hear. Write your reply in the box first, then open the strong answer and the honest limit. The limit matters: conceding the true part makes the rest of your case credible.</p>
+<div id="defend"></div>
+<label class="got"><input type="checkbox" data-mod="m10">I can defend this without notes</label>
+</div></section>
+
+<section class="band" id="gloss"><div class="wrap">
+<h2>Glossary</h2>
+<dl class="gl" id="gl"></dl>
+<p class="note" style="margin-top:24px">Sources: your Notion page "Lauren tan lecture" and pstack 0.15.50 in github.com/cursor/plugins, read 3 December 2026. Amira and Ben are sample names.</p>
+</div></section>
+
+<script>
+{
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const MODS=[["m1","Why verify"],["m2","Pyramid"],["m3","Static"],["m4","Runtime"],["m5","Formal"],["m6","TLA+"],["m7","Model vs code"],["m8","Comments & lessons"],["m9","Your setup"],["m10","Defend it"],["gloss","Glossary"]];
+const nav=document.getElementById("nav");
+nav.innerHTML=MODS.map(([id,t])=>`<a href="#${id}" data-n="${id}">${esc(t)}</a>`).join("");
+let saved={};try{saved=JSON.parse(localStorage.getItem("ffs")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("ffs",JSON.stringify(saved))}catch(e){}};
+for(const cb of document.querySelectorAll("[data-mod]")){const m=cb.dataset.mod;cb.checked=!!saved[m];const sync=()=>nav.querySelector(`[data-n=${m}]`)?.classList.toggle("done",cb.checked);sync();cb.addEventListener("change",()=>{saved[m]=cb.checked;save();sync()})}
+
+const Q={
+m1a:["Claude writes a feature and replies \"I've implemented it and it should work correctly.\" What do you actually know?",["It works, because the agent says so","Nothing yet: there's a claim, but no check that could have failed","It works if the code compiles"],1,"A claim reads the same whether it is true or false. Compiling only proves the syntax and types line up. You know something when a check that could have failed didn't."],
+m2a:["A variable is misspelled in a TypeScript file. Which layer should catch it?",["Human review","Static analysis: the type checker fails before anything runs","Formal verification"],1,"Catching it higher up costs seconds. Letting it reach review spends the scarcest resource, your attention, on something a machine finds instantly."],
+m2b:["Why does prose (CLAUDE.md, rules) sit below verification, even though it is cheap to write?",["Because it is the least important","Because nothing fails when an agent ignores it, so it gives weaker guarantees","Because it is slow to run"],1,"The pyramid ranks by how much each layer costs per guarantee. A rule in prose is a request. A lint or test is a gate."],
+m3a:["All 40 tests pass. You delete the line that checks a user's password, and all 40 still pass. What does that tell you?",["The tests are fine","The tests don't check password checking at all, so they never protected it","The password line wasn't needed"],1,"This is a mutation test. A test suite that stays green when you break the code isn't guarding that code. It's why the factory breaks things on purpose."],
+m3b:["What does CI add on top of running tests locally?",["Faster tests","Every push runs the checks, so nobody, human or agent, can skip them","Better test coverage"],1,"CI doesn't make tests better. It makes them unavoidable."],
+m4a:["Which is runtime verification rather than a unit test?",["Calling saveEvent() in a test and checking the return value","Starting the app, clicking Save on a real event, screenshotting the result and checking the database row","Running the type checker"],1,"Runtime verification uses the real user path and checks real side effects, which is what users actually experience."],
+m4b:["Why does the verify skill keep a feature map, not just one script?",["To look organised","So a proof covers every way users reach a feature, not just one convenient entry point","Because the CLI needs it"],1,"pstack calls a proof incomplete if it drives one convenient path when the map lists others."],
+m5a:["What is an invariant?",["A test case","A rule that must hold in every reachable state","The first state of the system"],1,"Invariant means does not vary. In the simulator it's \"no saved edit is ever silently lost\", and it must hold after every possible step."],
+m5b:["Why might tests miss the lost edit, while the model checker finds it?",["Tests are slower","The bug needs one particular order of four steps, and nobody thought to write that test","Model checkers run the real app"],1,"A test checks the orders someone imagined. The checker tries all of them within the model, so rare orders get found."],
+m6a:["In TLA+, what does version' = version + 1 mean?",["Add one to version, like code","In the next state, version is one more than it is now","version is constant"],1,"The prime means next state. A TLA+ action describes how the next state relates to this one. It isn't an instruction that runs."],
+m7a:["The checker finds a 4-step lost-edit path. You replay it on the real app and the edit isn't lost. What should you conclude first?",["The app is safe","The model is probably wrong about how the code works, until you prove otherwise","The checker is broken"],1,"The model is a claim about the code. When they disagree, the model is the first suspect: maybe the real save already checks versions, or does the steps differently."],
+m7b:["The rule keeps failing on real code. Someone suggests removing the rule so CI goes green. What's the factory's answer?",["Fine, if it's blocking","No. Findings stay findings: report the bug, never weaken the rule to pass","Lower the bound to 1 person"],1,"Weakening a rule until it passes turns a useful alarm into a lie. Shrinking the model to one person would hide the bug the same way."],
+m8a:["Which comment would Comment Sicko keep?",["// loop over the users","// Stripe returns amounts in pence, not pounds (see their API docs)","// IMPORTANT do not remove, fixes flicker"],1,"The Stripe one describes something outside your code that you can't change. Narration gets deleted. The flicker one is an excuse for a workaround, so the comment goes and the code gets flagged for a real fix."],
+m8b:["You keep telling agents not to import from another feature's folder. What does /pstack:correct try first?",["Add a line to CLAUDE.md","Change the architecture or add a lint so the import fails","Write a test"],1,"Docs come last because nothing fails when they're skipped. A failing import or a lint error that names the fix can't be ignored."],
+m9a:["Why do pstack skills only run when you type them?",["They are broken otherwise","They set disable-model-invocation: true, so Claude won't start them on its own","Plugins can't run automatically"],1,"Several skills spawn subagents or several models, so you choose when to spend that."],
+m9b:["Where do your factory rules live so that every project sees them?",["In each repo's README","In ~/.claude/CLAUDE.md, which Claude Code reads every session","In the pstack plugin"],1,"Project CLAUDE.md files add project-specific rules on top."]};
+for(const el of document.querySelectorAll("[data-q]")){const [stem,opts,ans,why]=Q[el.dataset.q];
+el.innerHTML=`<div class="stem">${esc(stem)}</div><div class="opts">${opts.map((o,i)=>`<button class="opt" data-i="${i}">${esc(o)}</button>`).join("")}</div><div class="why">${esc(why)}</div>`;
+el.addEventListener("click",e=>{const b=e.target.closest(".opt");if(!b)return;const i=+b.dataset.i;for(const o of el.querySelectorAll(".opt"))o.classList.remove("right","wrong");b.classList.add(i===ans?"right":"wrong");const w=el.querySelector(".why");w.innerHTML=(i===ans?"<b>Right.</b> ":"<b>Not quite.</b> ")+esc(why);w.classList.add("show")})}
+
+const EB={
+m1e:["Explain to a course mate, in two sentences, why \"Claude said it works\" isn't enough.","Agents sound equally sure whether they're right or wrong, so their claim carries no information. I only trust a change once a check that could have failed, like a test, a type check or a screenshot of the real app, didn't."],
+m3e:["In your own words: why did the factory break the code on purpose?","To prove the tests can fail. If I remove the version check and the tests stay green, they weren't guarding it. Two of three going red shows they do."],
+m6e:["Read the Save action aloud in plain English.","Someone who is editing can save, unless the version check is on and their copy is out of date. Saving bumps the version by one, marks an edit as lost if they saved over a version they hadn't seen, and marks them done. What they saw stays the same."],
+m8e:["Why is a CLAUDE.md rule weaker than a lint rule?","An agent can skip a written rule and nothing happens. A lint rule fails the build and its error message tells the agent what to do instead, so the mistake can't get through."]};
+for(const el of document.querySelectorAll("[data-eb]")){const [p,a]=EB[el.dataset.eb];const id="t-"+el.dataset.eb;
+el.innerHTML=`<p class="stem" style="font-weight:600;margin-top:18px"><label for="${id}">${esc(p)}</label></p><textarea id="${id}" placeholder="Your answer first"></textarea><div class="row"><button data-show>Compare with a model answer</button></div><div class="model">${esc(a)}</div>`;
+const ta=el.querySelector("textarea");ta.value=saved[id]||"";ta.addEventListener("input",()=>{saved[id]=ta.value;save()});
+el.querySelector("[data-show]").addEventListener("click",()=>el.querySelector(".model").classList.toggle("show"))}
+
+document.getElementById("pyr").innerHTML=[["#7aa2ff","Codebase","API design, architecture",100],["#5be3d0","Static analysis","lint, types, tests, CI",82],["#ffc24b","Verification","runtime and formal",64],["#c792ea","Prose","rules, skills, CLAUDE.md",46],["#ff86a8","Human review","you",30]].map(([c,n,d,w])=>`<div style="background:${c};width:max(${w}%,200px)"><b>${n}</b><br>${d}</div>`).join("")+`<p class="note" style="margin:4px 0 0">Top: cheap, runs on every change. Bottom: expensive, runs last.</p>`;
+
+const OBJ=[
+["\"Formal verification is overkill for a student project.\"","Agreed for most code, which is why the factory uses it only where a bug costs the most and tests reach the least: payments, permissions, retries, two people editing one thing. The model for the lost edit is about 40 lines and checks 13 states in under a second. That's cheap insurance on the one part that could quietly corrupt data.","It does cost learning time. If a project has no concurrency or money, skip it and say so."],
+["\"Tests already cover that.\"","Tests cover the orders someone thought of. The lost edit needs one particular order of four steps across two people. A model checker tries every order within its limits, so it finds the one nobody imagined. The two complement each other: tests check the real code, the model checks every case.","A model checker only covers what the model includes, and only up to its bounds, like 2 or 3 people."],
+["\"Your model isn't your code, so it proves nothing.\"","Right, and the factory treats that as a rule. Every part of the model points at real code, every bug path gets replayed against the real app, and the skill records the commit where model and code last matched so drift gets caught.","Between those resyncs, the model can drift. A pass is only as good as the last time someone confirmed it matched."],
+["\"Deleting comments makes code harder to read.\"","The goal isn't unreadable code. It's moving the explanation into things the compiler checks: names, types, structure. Comments go stale without anything failing. The keep-list still protects comments about outside constraints and public APIs.","Some \"why\" context genuinely has nowhere else to live. That's what the keep-list exceptions are for. Don't apply the rule blindly."],
+["\"All that checking slows you down.\"","It moves the time rather than adding it. Cindy Sridharan spends about 70% of her tokens verifying, and says it fixed the problems she had. A bug merged into shared code costs days. The cheap checks run in seconds on every change, and the expensive ones run only where they pay off.","Setup takes real time at the start of a project, so for a one-day throwaway prototype you can skip most of it."],
+["\"You didn't write the code, so you don't understand it.\"","I don't need to have typed every line to know it works: every change passes checks that could have failed, with evidence I can show. Understanding is a separate job, and I do it with /pstack:teach and /pstack:why on anything I can't explain.","This is a fair hit if I skip the learning part. Verification shows the code works. It doesn't mean I understand it, and an interviewer will test the second."],
+["\"Why not just review it all yourself?\"","Human review is the most expensive check and the least consistent. I get tired, agents don't. The factory gets work to me with evidence attached, so I review what the checks can't judge, like design and product fit, instead of hunting typos.","Some things only a human can judge, so review never goes away. It moves to the bottom of the pyramid, not out of it."]];
+document.getElementById("defend").innerHTML=OBJ.map(([o,a,l],i)=>`<div class="card obj"><h3 style="margin-top:0">${esc(o)}</h3><textarea aria-label="Your reply to objection ${i+1}" data-ob="${i}" placeholder="Your reply first" style="width:100%;min-height:80px;margin-top:10px;font:16px/1.5 Inter,sans-serif;color:var(--ink);background:#070b20;border:1px solid var(--line);border-radius:10px;padding:10px"></textarea><details><summary>Show a strong answer and its limit</summary><p>${esc(a)}</p><div class="lim"><b>Concede this:</b> ${esc(l)}</div></details></div>`).join("");
+for(const ta of document.querySelectorAll("[data-ob]")){const k="ob"+ta.dataset.ob;ta.value=saved[k]||"";ta.addEventListener("input",()=>{saved[k]=ta.value;save()})}
+
+const GL=[["Verification","Any check that produces evidence a change works and could have failed."],["Static analysis","Checks that read code without running it: lint, types, compiler."],["CI","Continuous integration. Runs the checks on every push."],["Mutation test","Break the code on purpose to prove a test notices."],["Runtime verification","Driving the real app as a user and capturing evidence."],["Feature map","Per feature: what exists, how users reach it, what proves it works."],["State","A snapshot of everything that matters in the system."],["Action","One thing that can happen and change the state."],["Interleaving","One possible order of actions from different actors."],["Invariant","A rule that must hold in every reachable state."],["State space","Every state reachable from the start."],["Model checker","A tool that explores the whole state space looking for broken rules."],["Counterexample","The path to a state that breaks a rule. The checker gives the shortest."],["TLA+ / TLC","A spec language for systems, and its model checker."],["Lean","A proof assistant that checks every step of a proof about code."],["Optimistic lock","A save is refused if the record changed since you opened it."],["Lost update","Two saves where the later silently overwrites the earlier."],["Skill","A SKILL.md of instructions Claude Code loads when you call it."],["Plugin","A bundle of skills and agents installed together, like pstack."],["Poteto pyramid","Lauren Tan's ordering of checks: codebase, static analysis, verification, prose, human review."]];
+document.getElementById("gl").innerHTML=GL.map(([t,d])=>`<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join("");
+
+const NM=["Amira","Ben"];let lock=false;
+function build(vc){const key=s=>`${s.v}|${s.pc.join()}|${s.seen.join()}|${s.lost?1:0}`;const init={v:0,pc:["idle","idle"],seen:[0,0],lost:false};
+const next=s=>{const o=[];for(let i=0;i<2;i++){if(s.pc[i]==="idle"){const pc=s.pc.slice(),seen=s.seen.slice();pc[i]="editing";seen[i]=s.v;o.push({a:{k:"open",i},t:{...s,pc,seen}})}
+if(s.pc[i]==="editing"){const pc=s.pc.slice(),stale=s.seen[i]!==s.v;if(vc&&stale){pc[i]="rejected";o.push({a:{k:"reject",i},t:{...s,pc}})}else{pc[i]="done";o.push({a:{k:"save",i},t:{...s,pc,v:s.v+1,lost:s.lost||stale}})}}
+if(s.pc[i]==="rejected"){const pc=s.pc.slice();pc[i]="idle";o.push({a:{k:"retry",i},t:{...s,pc}})}}return o};
+const nodes=new Map([[key(init),{s:init,d:0,par:null}]]),edges=[],q=[init];
+while(q.length){const s=q.shift(),ks=key(s);for(const {a,t} of next(s)){const kt=key(t);edges.push([ks,kt,a]);if(!nodes.has(kt)){nodes.set(kt,{s:t,d:nodes.get(ks).d+1,par:[ks,a]});q.push(t)}}}
+return{key,init,next,nodes,edges}}
+let G,cur,seen,trail,explored,picked;
+const svg=document.getElementById("sgraph"),fig=document.getElementById("sfig");
+function verb(a){const w=NM[a.i];return{open:`${w} opens`,save:`${w} saves`,reject:`${w}'s save is refused`,retry:`${w} reloads`}[a.k]}
+function desc(s){return`record version ${s.v}\n${NM.map((n,i)=>`${n}: ${s.pc[i]}${s.pc[i]==="idle"?"":` (saw v${s.seen[i]})`}`).join("\n")}\nedit lost: ${s.lost?"YES":"no"}`}
+function pos(){const W=fig.clientWidth,H=fig.clientHeight,by={};for(const [k,n] of G.nodes)(by[n.d]=by[n.d]||[]).push(k);const D=Math.max(...Object.keys(by).map(Number));const P={};const vert=W<520;
+for(const d in by){const ks=by[d].sort();ks.forEach((k,j)=>{const a=(+d+.5)/(D+1),b=(j+1)/(ks.length+1);P[k]=vert?[b*W,a*H]:[a*W,b*H]})}return P}
+function draw(){const P=pos(),R=fig.clientWidth<520?13:16;let h=`<defs><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d6aa8"/></marker></defs>`;
+for(const [a,b] of G.edges){const p=P[a],q2=P[b];const dx=q2[0]-p[0],dy=q2[1]-p[1],L=Math.hypot(dx,dy)||1;const on=explored||(seen.has(a)&&seen.has(b));h+=`<line x1="${(p[0]+dx/L*R).toFixed(1)}" y1="${(p[1]+dy/L*R).toFixed(1)}" x2="${(q2[0]-dx/L*(R+3)).toFixed(1)}" y2="${(q2[1]-dy/L*(R+3)).toFixed(1)}" stroke="#5d6aa8" stroke-opacity="${on?.9:.18}" stroke-width="1.5" marker-end="url(#sa)"/>`}
+for(const [k,n] of G.nodes){const [x,y]=P[k],vis=explored||seen.has(k),here=k===G.key(cur);const fill=!vis?"#1a2250":n.s.lost?"#ff4d6d":n.s.pc.every(p=>p==="done")?"#5be3d0":"#7aa2ff";
+h+=`<g class="sn" data-k="${k}" tabindex="${vis?0:-1}" role="button" aria-label="state at version ${n.s.v}${n.s.lost?", edit lost":""}"><circle cx="${x}" cy="${y}" r="${R}" fill="${fill}" fill-opacity="${vis?.9:.6}" stroke="${here?"#ff7a3d":k===picked?"#fff":"#0a0e2a"}" stroke-width="${here||k===picked?3:1.5}"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="600" fill="#0a0d22" style="stroke:none">${vis?"v"+n.s.v:""}</text></g>`}
+svg.innerHTML=h}
+function status(){const s=G.nodes.get(picked||G.key(cur)).s;const st=document.getElementById("sstat");st.textContent=(picked&&picked!==G.key(cur)?"Selected state\n":"Where you are\n")+desc(s)+(trail.length&&!picked?`\n\nYour path: ${trail.map(verb).join(" → ")}`:"");st.className="status"+(s.lost?" lost":"")}
+function acts(){const box=document.getElementById("acts");const moves=G.next(cur);const all=[];for(let i=0;i<2;i++)for(const k of(lock?["open","save","retry"]:["open","save"]))all.push({k,i});
+box.innerHTML=all.map(a=>{const m=moves.find(x=>x.a.i===a.i&&(x.a.k===a.k||(a.k==="save"&&x.a.k==="reject")));return`<button data-i="${a.i}" data-k="${a.k}" ${m?"":"disabled"}>${esc(NM[a.i]+" "+(a.k==="retry"?"reloads":a.k==="open"?"opens":"saves"))}</button>`}).join("")}
+function reset(){G=build(lock);cur=G.init;seen=new Set([G.key(cur)]);trail=[];explored=false;picked=null;acts();draw();status();document.getElementById("snote").textContent=lock?"With the version check on, try the same collision. A stale save is now refused, and that person has to reload.":"Try to make both people edit the same version, then both save. Grey circles are states you haven't visited."}
+document.getElementById("acts").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i,k=b.dataset.k;const m=G.next(cur).find(x=>x.a.i===i&&(x.a.k===k||(k==="save"&&x.a.k==="reject")));if(!m)return;cur=m.t;trail.push(m.a);seen.add(G.key(cur));picked=null;acts();draw();status();
+if(cur.lost)document.getElementById("snote").innerHTML=`<b style="color:var(--bad)">You found the bug by hand.</b> ${esc(NM[m.a.i])} saved over a version they never saw. Now press Explore every order to see how many states the checker searched to find it.`});
+function pick(k){if(!(explored||seen.has(k)))return;picked=k;draw();status()}
+svg.addEventListener("click",e=>{const g=e.target.closest(".sn");if(g)pick(g.dataset.k)});
+svg.addEventListener("keydown",e=>{const g=e.target.closest(".sn");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pick(g.dataset.k)}});
+document.getElementById("sreset").addEventListener("click",reset);
+document.getElementById("explore").addEventListener("click",()=>{explored=true;draw();const bad=[...G.nodes].filter(([,n])=>n.s.lost);let path=[];if(bad.length){bad.sort((a,b)=>a[1].d-b[1].d);let k=bad[0][0];while(G.nodes.get(k).par){const [pk,a]=G.nodes.get(k).par;path.unshift(a);k=pk}}
+document.getElementById("snote").innerHTML=`The checker visited all <b>${G.nodes.size}</b> states and <b>${G.edges.length}</b> steps. `+(bad.length?`<span class="lost">${bad.length} ${bad.length===1?"state breaks":"states break"} the rule.</span> Shortest path: ${esc(path.map(verb).join(" → "))}. Click a red circle to inspect it.`:`<span class="held">No state breaks the rule.</span> Within this model of 2 people, the version check makes a lost edit impossible.`)});
+for(const [id,v] of [["lockOff",false],["lockOn",true]])document.getElementById(id).addEventListener("click",()=>{lock=v;document.getElementById("lockOff").setAttribute("aria-pressed",String(!v));document.getElementById("lockOn").setAttribute("aria-pressed",String(v));reset()});
+const ro=new ResizeObserver(()=>{if(G)draw()});ro.observe(fig);
+reset();
+}
+</script>
+</body>
+</html>

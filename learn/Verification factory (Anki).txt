@@ -1,0 +1,52 @@
+#separator:tab
+#html:false
+#deck:Verification factory
+#tags column:3
+What makes something proof that code works?	A check that could have failed but didn't	why
+The poteto pyramid's top layer?	Codebase (API design, architecture)	pyramid
+Pyramid layer 2?	Static analysis (lint, types, tests, CI)	pyramid
+Pyramid layer 3?	Verification (runtime and formal)	pyramid
+Pyramid layer 4?	Prose (rules, skills, CLAUDE.md)	pyramid
+The pyramid's bottom layer?	Human review	pyramid
+What orders the pyramid's layers?	Cost per check	pyramid
+Why does prose sit low in the pyramid?	Nothing fails when an agent ignores it	pyramid
+What does CI add to tests?	Runs them on every push, so none get skipped	static
+A check you've never seen fail proves...?	Nothing	static
+Mutation test?	Break the code on purpose; a test should fail	static
+Runtime verification?	Drive the real app as a user, capture evidence	runtime
+Feature map's three questions?	What exists, how users reach it, what proves it works	runtime
+Verify skill's five sections?	Launch, Doctor, Drive, Evidence, Cleanup	runtime
+Doctor step checks...?	Is this instance worth driving?	runtime
+Cleanup must never delete...?	The evidence	runtime
+State?	A snapshot of everything that matters	formal
+Action?	One thing that changes the state	formal
+Interleaving?	One possible order of actions	formal
+Invariant?	A rule true in every reachable state	formal
+State space?	All states reachable from the start	formal
+Model checker?	Explores every reachable state for broken rules	formal
+Counterexample?	Shortest path to a state breaking a rule	formal
+Lost-update bug: how many steps?	Four: open, open, save, save	formal
+Fix for lost updates?	Version check on save (optimistic lock)	formal
+States in the 2-person lost-edit model?	13	formal
+TLA+ model checker's name?	TLC	tla
+In TLA+, x' means...?	x in the next state	tla
+In TLA+, /\ means...?	AND	tla
+In TLA+, \/ means...?	OR	tla
+UNCHANGED x means...?	x stays the same this step	tla
+TLA+ vs Lean?	Bounded model check vs proof for every input	tla
+Which pstack skill charts TLA+ results?	/pstack:statechart	tla
+Bug path doesn't happen in the real app: suspect first?	The model	model
+Rule fails on real code: weaken it?	Never; findings stay findings	model
+A model checker pass covers...?	The model, within its bounds	model
+Skill that resyncs a model after code changes?	/pstack:maintain-formal-verification-skill	model
+Four outcomes of a maintenance pass?	In sync, updated, bug, blocked	model
+Why are comments liabilities?	They go stale and nothing fails	comments
+Comment Sicko keeps comments about...?	Constraints outside our code (vendor, platform, protocol)	comments
+Lecture example of a quick fix gone wrong?	One setTimeout grew to 183 timers	comments
+/pstack:correct's first choice?	Architecture: make the mistake impossible	comments
+/pstack:correct's last choice?	Docs	comments
+Skill?	A SKILL.md of instructions loaded by name	setup
+disable-model-invocation: true means...?	Runs only when you type it	setup
+Global rules file for every project?	~/.claude/CLAUDE.md	setup
+Command to set up a new repo?	/verification-factory	setup
+Cindy Sridharan's verify share of tokens?	About 70%	why

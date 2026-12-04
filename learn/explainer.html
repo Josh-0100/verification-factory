@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verification Factory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday-technical, a mission-control briefing for one engineer
+   IDEA a launch flight plan: a code change is a spacecraft that only lands once every station has proof
+   PICTURE a live statechart of stations in deep space with a ship that flies the route, fails, repairs and lands
+   COLOUR deep space #060a1c ground, starlight ink, thruster orange accent, one colour per pyramid layer
+   TYPE Chakra Petch for display, Inter for text, JetBrains Mono for commands
+   LAYOUT chart left, flight deck right on a laptop; stacked title, chart, controls on a phone */
+:root{color-scheme:dark;--bg:#060a1c;--bg2:#0c1330;--panel:#111a3d;--line:#24306a;--ink:#e9edff;--mut:#9aa5d6;--acc:#ff7a3d;--code:#7aa2ff;--stat:#5be3d0;--ver:#ffc24b;--pro:#c792ea;--hum:#ff86a8;--ok:#7ee787;--bad:#ff4d6d}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:19px}
+p{margin:.4em 0 0;max-width:68ch}
+a{color:var(--stat)}
+code,pre,.cmd{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px}
+code{overflow-wrap:anywhere;color:#ffd7c2}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{padding-bottom:12px}
+.lede{color:var(--mut);font-size:17px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin-top:20px;max-width:760px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.stat b{display:block;font:600 clamp(24px,3vw,30px)/1.1 "Chakra Petch",sans-serif;white-space:nowrap}
+.stat span{color:var(--mut);font-size:13px}
+.deck{display:grid;gap:18px;padding-top:8px}
+@media(min-width:1000px){.deck{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}}
+.fig{position:relative;min-height:520px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 70% 10%,#1a1f55 0,#0b1030 45%,#060a1c 100%)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{paint-order:stroke;stroke:#070b20;stroke-width:4px;font-family:Inter,sans-serif}
+.node{cursor:pointer}
+.node:focus{outline:none}
+.node:focus-visible circle.halo{stroke:var(--ink);stroke-width:2}
+.side{display:grid;gap:14px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.seg label{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mut)}
+button:focus-visible,input:focus-visible+span,select:focus-visible{outline:2px solid var(--stat);outline-offset:2px}
+.go{background:var(--acc);border-color:var(--acc);color:#1b0a00}
+.go:hover{background:#ff8f5c}
+.go:disabled{opacity:.55;cursor:wait}
+.rng{display:grid;gap:4px;flex:1 1 180px}
+.rng span{font-size:13px;color:var(--mut)}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;color:#0a0d22;white-space:nowrap}
+.detail h3{margin:6px 0 2px}
+.detail ul{margin:8px 0 0;padding-left:18px}
+.detail li{margin:3px 0}
+.cmd{display:block;background:#070b20;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:10px;color:#ffd7c2;overflow-wrap:anywhere}
+.log{height:210px;overflow-y:auto;font-size:13.5px;display:grid;align-content:start;gap:4px}
+.log div{padding-left:10px;border-left:3px solid var(--line)}
+.log .f{border-color:var(--bad)}.log .p{border-color:var(--stat)}.log .l{border-color:var(--acc)}.log .w{border-color:var(--ok)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:26px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.pyr{display:grid;gap:6px;justify-items:center;margin-top:18px}
+.pyr div{border-radius:8px;padding:9px 14px;color:#0a0d22;text-align:center;font-size:14px}
+.pyr b{font-family:"Chakra Petch",sans-serif;font-size:16px}
+.alt{background:var(--bg2)}
+.two{display:grid;gap:24px;margin-top:18px}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}}
+.seg{display:inline-flex;gap:6px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{display:inline-flex;align-items:center;padding:0 14px}
+.seg input:checked+label{background:var(--stat);color:#062420;border-color:var(--stat)}
+.sw{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.sw input{width:22px;height:22px;accent-color:var(--stat)}
+.verdict{font:600 22px/1.2 "Chakra Petch",sans-serif;margin-top:14px}
+.trail{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0}
+.trail li{position:relative;padding:8px 0 8px 34px;border-left:2px dashed var(--line);margin-left:10px}
+.trail li::before{content:attr(data-n);position:absolute;left:-12px;top:7px;width:22px;height:22px;border-radius:50%;background:var(--panel);border:2px solid var(--stat);font-size:12px;display:grid;place-items:center}
+.trail li.bad::before{border-color:var(--bad);background:#3a0d1a}
+.trail li.bad{color:#ffc2cf}
+pre{background:#070b20;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0 0;max-height:420px;overflow:auto;color:#d6dcff}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid #1a2350;vertical-align:top}
+td:first-child{white-space:nowrap}
+.scroll{overflow-x:auto}
+ol.steps{padding-left:0;list-style:none;counter-reset:s;display:grid;gap:14px;margin:18px 0 0}
+ol.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px 14px 58px;position:relative}
+ol.steps li::before{content:counter(s);position:absolute;left:16px;top:14px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#1b0a00;font:700 15px/28px "Chakra Petch",sans-serif;text-align:center}
+.note{font-size:13px;color:var(--mut)}
+@media(max-width:600px){.fig{min-height:760px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #1a2350}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-size:12px}ol.steps li{padding-left:50px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>Verification factory</h1>
+<p class="lede">Every code change launches as a ship. It only lands when each station has proof it works. Built from Lauren Tan's poteto pyramid and the <code>/statechart</code>, verification and <code>/no-comments</code> skills in her pstack plugin.</p>
+<div class="stats">
+<div class="stat"><b id="sLand">0</b><span>missions landed</span></div>
+<div class="stat"><b id="sRep">0</b><span>repairs at the dock</span></div>
+<div class="stat"><b id="sRule">0</b><span>lessons encoded as checks</span></div>
+<div class="stat"><b id="sFail">0%</b><span>chance static orbit fails</span></div>
+</div>
+</div></header>
+
+<section class="band" style="padding-top:12px"><div class="wrap deck">
+<div>
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="Statechart of the verification factory: briefing, build, static orbit, runtime and formal checks in parallel, debris sweep, adversary gauntlet, human review, landed. Failures go to the repair dock, corrections go to the lesson forge."></svg></div>
+<div class="legend"><span><i style="border-color:#8ea0e8"></i>pass</span><span><i style="border-color:var(--bad);border-top-style:dashed"></i>check fails</span><span><i style="border-color:var(--stat);border-top-style:dashed"></i>fixed, try again</span><span><i style="border-color:var(--acc);border-top-style:dotted;border-top-width:3px"></i>you correct the agent</span><span>Click any station for its skills.</span></div>
+</div>
+<div class="side">
+<div class="card">
+<div class="row"><button class="go" id="launch">Launch a change</button><button id="reset">Reset</button></div>
+<div class="row" style="margin-top:12px"><label class="rng" for="slop"><span>Slop in the first draft: <b id="slopV">60%</b></span><input type="range" id="slop" min="0" max="100" value="60"></label></div>
+<p class="note">Each lesson the forge encodes makes the next mission's checks fail less, like the lecture's 7 to 167 rules.</p>
+</div>
+<div class="card detail" id="detail" aria-live="polite"></div>
+<div class="card"><h3>Mission log</h3><div class="log" id="log"><div>Ready. Press launch to fly one change through the factory.</div></div></div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>The pyramid, as stations</h2>
+<p>Cheap checks sit at the wide top and run on every change. Your attention is the narrow tip, so it comes last and sees only work that already has evidence.</p>
+<div class="pyr" id="pyr"></div>
+</div></section>
+
+<section class="band alt" id="dock"><div class="wrap">
+<h2>Docking test: can two people lose an edit?</h2>
+<p>A classic target for formal verification in any app where people share data: a CRM, a society's event page, a shared doc. Two people open the same record, change it, and save. The checker below tries every order those steps can happen in, the same job TLC does for the TLA+ spec beside it.</p>
+<div class="two">
+<div>
+<div class="row"><span class="note" style="min-width:5em">Staff</span><div class="seg"><input type="radio" name="n" id="n2" value="2" checked><label for="n2">2</label><input type="radio" name="n" id="n3" value="3"><label for="n3">3</label></div></div>
+<label class="sw" for="vc"><input type="checkbox" id="vc"><span>Save checks the version first (optimistic lock)</span></label>
+<button class="go" id="run">Check every order</button>
+<div class="verdict" id="verdict"></div>
+<p class="note" id="vnote"></p>
+<ol class="trail" id="trail"></ol>
+</div>
+<div>
+<div class="row" style="justify-content:space-between"><h3>SharedRecord.tla</h3><button id="copy">Copy spec</button></div>
+<pre id="spec">---- MODULE SharedRecord ----
+EXTENDS Naturals
+CONSTANTS Staff, VersionCheck
+VARIABLES version, pc, seen, lost
+vars == &lt;&lt;version, pc, seen, lost&gt;&gt;
+
+Init == /\ version = 0
+        /\ pc = [s \in Staff |-&gt; "idle"]
+        /\ seen = [s \in Staff |-&gt; 0]
+        /\ lost = FALSE
+
+Open(s) == /\ pc[s] = "idle"
+           /\ pc' = [pc EXCEPT ![s] = "editing"]
+           /\ seen' = [seen EXCEPT ![s] = version]
+           /\ UNCHANGED &lt;&lt;version, lost&gt;&gt;
+
+Save(s) == /\ pc[s] = "editing"
+           /\ ~(VersionCheck /\ seen[s] # version)
+           /\ version' = version + 1
+           /\ lost' = (lost \/ seen[s] # version)
+           /\ pc' = [pc EXCEPT ![s] = "done"]
+           /\ UNCHANGED seen
+
+Reject(s) == /\ pc[s] = "editing"
+             /\ VersionCheck
+             /\ seen[s] # version
+             /\ pc' = [pc EXCEPT ![s] = "rejected"]
+             /\ UNCHANGED &lt;&lt;version, seen, lost&gt;&gt;
+
+Retry(s) == /\ pc[s] = "rejected"
+            /\ pc' = [pc EXCEPT ![s] = "idle"]
+            /\ UNCHANGED &lt;&lt;version, seen, lost&gt;&gt;
+
+AllDone == /\ \A s \in Staff : pc[s] = "done"
+           /\ UNCHANGED vars
+
+Next == \/ \E s \in Staff : Open(s) \/ Save(s) \/ Reject(s) \/ Retry(s)
+        \/ AllDone
+
+Spec == Init /\ [][Next]_vars
+
+NoLostUpdate == ~lost
+====
+
+\* SharedRecord.cfg
+\* CONSTANTS Staff = {amira, ben}  VersionCheck = FALSE
+\* INIT Init  NEXT Next  INVARIANT NoLostUpdate</pre>
+<p class="note">This spec has not been run through TLC yet. Run it with <code>/pstack:statechart</code> in Claude Code, then replay the bug path against the real save code, as the skill asks. The names are sample staff.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="crew"><div class="wrap">
+<h2>Crew manifest: which plugins to fly with</h2>
+<p>Only pstack (and origin-apps) installs straight into Claude Code from the repo's marketplace. The rest are Cursor plugins, but their skills are plain markdown, so you can copy a SKILL.md into <code>~/.claude/skills/</code> if you want one.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Skill</th><th>What it does</th><th>Where it fits for you</th><th>Verdict</th></tr></thead><tbody id="crewBody"></tbody></table></div>
+</div></section>
+
+<section class="band alt" id="build"><div class="wrap">
+<h2>Assemble the factory in Claude Code</h2>
+<p>Steps 1 and 2 happen once on your Mac. Steps 3 to 6 repeat for every project.</p>
+<ol class="steps" id="steps"></ol>
+<p class="note" style="margin-top:22px">Sources: your Notion page "Lauren tan lecture" (13 slides) and github.com/cursor/plugins, pstack 0.15.50, read on 3 December 2026. Lecture figures: comments cut from 65,824 to 1,227; corrections encoded rose from 7 to 167; Cindy Sridharan spends about 70% of her tokens verifying patches.</p>
+</div></section>
+
+<script>
+{
+function check(staffCount, versionCheck) {
+  const key = (s) => `${s.v}|${s.pc.join()}|${s.seen.join()}|${s.lost ? 1 : 0}`;
+  const init = {
+    v: 0,
+    pc: Array(staffCount).fill("idle"),
+    seen: Array(staffCount).fill(0),
+    lost: false,
+  };
+
+  const next = (s) => {
+    const out = [];
+    for (let i = 0; i < staffCount; i++) {
+      if (s.pc[i] === "idle") {
+        const pc = s.pc.slice();
+        const seen = s.seen.slice();
+        pc[i] = "editing";
+        seen[i] = s.v;
+        out.push({ a: { k: "open", i, v: s.v }, t: { ...s, pc, seen } });
+      }
+      if (s.pc[i] === "editing") {
+        const pc = s.pc.slice();
+        const stale = s.seen[i] !== s.v;
+        if (versionCheck && stale) {
+          pc[i] = "rejected";
+          out.push({ a: { k: "reject", i, saw: s.seen[i], v: s.v }, t: { ...s, pc } });
+        } else {
+          pc[i] = "done";
+          out.push({
+            a: { k: "save", i, saw: s.seen[i], v: s.v },
+            t: { ...s, pc, v: s.v + 1, lost: s.lost || stale },
+          });
+        }
+      }
+      if (s.pc[i] === "rejected") {
+        const pc = s.pc.slice();
+        pc[i] = "idle";
+        out.push({ a: { k: "retry", i }, t: { ...s, pc } });
+      }
+    }
+    return out;
+  };
+
+  const parent = new Map([[key(init), null]]);
+  const queue = [init];
+  let bug = null;
+  let edges = 0;
+  while (queue.length) {
+    const s = queue.shift();
+    if (s.lost && !bug) bug = s;
+    for (const { a, t } of next(s)) {
+      edges++;
+      const k = key(t);
+      if (!parent.has(k)) {
+        parent.set(k, { from: s, a });
+        queue.push(t);
+      }
+    }
+  }
+
+  const path = [];
+  if (bug) {
+    let k = key(bug);
+    while (parent.get(k)) {
+      const p = parent.get(k);
+      path.unshift(p.a);
+      k = key(p.from);
+    }
+  }
+  return { states: parent.size, edges, holds: !bug, path };
+}
+
+const C={code:"var(--code)",stat:"var(--stat)",ver:"var(--ver)",pro:"var(--pro)",hum:"var(--hum)",ok:"var(--ok)",bad:"var(--bad)",acc:"var(--acc)"};
+const HEX={code:"#7aa2ff",stat:"#5be3d0",ver:"#ffc24b",pro:"#c792ea",hum:"#ff86a8",ok:"#7ee787",bad:"#ff4d6d",acc:"#ff7a3d"};
+const LAYER={code:"Codebase",stat:"Static analysis",ver:"Verification",pro:"Prose",hum:"Human review",ok:"Done",bad:"Fix loop",acc:"Fix loop"};
+const S={
+brief:{n:"Briefing",c:"code",w:[.07,.2],m:[.14,.05,"r"],what:"The agent plays your goal back and settles the caller's usage, types and module shape before writing code.",skills:["/pstack:in-your-own-words","/pstack:architect","/pstack:sharpen"],you:"Agree the main data types and who calls what before any code exists.",cmd:"/pstack:in-your-own-words build a sign-up flow for event tickets"},
+build:{n:"Build",c:"code",w:[.22,.2],m:[.14,.15,"r"],what:"poteto-mode matches the task to a playbook (feature, bug fix, refactor) and runs the other skills as steps need them. Good API design and one folder per feature live here.",skills:["/pstack:poteto-mode"],you:"One folder per feature, such as features/events and features/payments, with import bans between them.",cmd:"/pstack:poteto-mode add email reminders. show me the evidence."},
+static:{n:"Static orbit",c:"stat",w:[.38,.2],m:[.14,.27,"r"],what:"Lints, types, compiler, tests and CI. The cheapest proof, so it runs on every change.",skills:["/pstack:tdd","typescript-best-practices","exhaustive switch rule (cursor-team-kit)"],you:"CI runs lint, the type checker and tests on every push.",cmd:"/pstack:tdd reminders fire a day late in BST"},
+runtime:{n:"Runtime check",c:"ver",w:[.6,.1],m:[.14,.40,"r"],what:"A feature map (what exists, how users reach it, what proves it works) plus a script that drives the real app and captures evidence.",skills:["/pstack:create-verification-skill","/pstack:maintain-verification-skill"],you:"A verify-app skill that starts the app, walks one feature like a user and screenshots the result.",cmd:"/pstack:create-verification-skill"},
+formal:{n:"Formal check",c:"ver",w:[.6,.38],m:[.66,.40,"b"],what:"TLA+ models a state machine and checks every order of steps. Lean proves facts about code. /statechart draws the result and the shortest bug path in plain words.",skills:["/pstack:create-formal-verification-skill","/pstack:statechart","/pstack:maintain-formal-verification-skill"],you:"Two people editing one record, payments, or anything with retries. See the docking test below.",cmd:"/pstack:create-formal-verification-skill model-check concurrent edits"},
+sweep:{n:"Debris sweep",c:"pro",w:[.84,.2],m:[.14,.56,"r"],what:"Comment Sicko deletes narration comments and flags the code they were excusing. Unslop cuts AI tells from prose.",skills:["/pstack:no-comments","/pstack:unslop","deslop (cursor-team-kit)"],you:"Run before every PR. The lecture repo went from 65,824 comments to 1,227.",cmd:"/pstack:no-comments"},
+gauntlet:{n:"Adversary gauntlet",c:"ver",w:[.86,.82],m:[.14,.67,"r"],what:"Several models try to break the diff. A finding survives only if a run proves it. Blast radius finds what the change breaks elsewhere.",skills:["/pstack:interrogate","/pstack:blast-radius"],you:"Before a release or a demo, interrogate the riskiest diff.",cmd:"/pstack:interrogate review this pr"},
+human:{n:"Human review",c:"hum",w:[.56,.82],m:[.14,.79,"r"],what:"The most expensive check, so it comes last and reads evidence, not the whole diff. When you correct the agent, the lesson goes to the forge.",skills:["you","/pstack:teach","/pstack:why"],you:"Read the screenshots and the TLA+ report, then ask why about anything you can't explain.",cmd:"/pstack:teach how sign-up handles duplicate emails"},
+landed:{n:"Landed",c:"ok",w:[.12,.82],m:[.14,.93,"r"],what:"Merged with proof attached.",skills:["/pstack:poteto-mode (opening a pr playbook)"],you:"Each PR description carries its evidence.",cmd:"/pstack:poteto-mode open a pr for this branch"},
+repair:{n:"Repair dock",c:"bad",w:[.62,.66],m:[.78,.62,"b"],what:"Fix the root cause, not the symptom. On the lecture slide one setTimeout quick fix grew into 183 timers.",skills:["principle-fix-root-causes","/pstack:tdd"],you:"A failing test first, then the smallest real fix.",cmd:"/pstack:poteto-mode repro first, then fix and verify"},
+forge:{n:"Lesson forge",c:"acc",w:[.32,.58],m:[.78,.82,"b"],what:"A correction you had to make twice becomes architecture, a type, a lint or a test. Docs last, because nothing fails when an agent skips them.",skills:["/pstack:correct","/pstack:reflect"],you:"Keeps a rule table in CLAUDE.md pairing each rule with what enforces it.",cmd:"/pstack:correct"}};
+const E=[["brief","build","p",0],["build","static","p",0],["static","runtime","p",.12],["static","formal","p",-.1],["runtime","sweep","p",-.12],["formal","sweep","p",.1],["sweep","gauntlet","p",-.18],["gauntlet","human","p",0],["human","landed","p",0],["static","repair","f",.18],["runtime","repair","f",-.32],["formal","repair","f",-.25],["gauntlet","repair","f",.12],["repair","static","x",.22],["human","forge","l",-.15],["forge","static","l",.12]];
+const svg=document.getElementById("chart"),fig=document.getElementById("fig");
+const st={sel:"formal",land:0,rep:0,rule:0,busy:false,pos:{},W:0,H:0,narrow:false};
+const R=22;
+const rnd=(()=>{let s=7;return()=>(s=s*16807%2147483647)/2147483647})();
+const stars=Array.from({length:150},()=>[rnd(),rnd(),rnd()]);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function geo(a,b,bend){const p=st.pos[a],q=st.pos[b],dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy)||1;const cx=(p[0]+q[0])/2-dy*bend,cy=(p[1]+q[1])/2+dx*bend;const at=t=>{const u=1-t;return[u*u*p[0]+2*u*t*cx+t*t*q[0],u*u*p[1]+2*u*t*cy+t*t*q[1]]};const t0=(R+4)/L,t1=1-(R+9)/L;return{at,t0,t1,cx,cy}}
+function draw(){
+const W=fig.clientWidth,H=fig.clientHeight;st.W=W;st.H=H;st.narrow=W<620;
+for(const k in S){const f=st.narrow?S[k].m:S[k].w;st.pos[k]=[f[0]*W,f[1]*H]}
+let h=`<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>`;
+for(const k in HEX)h+=`<radialGradient id="g${k}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".35" stop-color="${HEX[k]}"/><stop offset="1" stop-color="#0a0e2a"/></radialGradient>`;
+h+=`</defs>`;
+h+=stars.map(([x,y,z])=>`<circle cx="${(x*W).toFixed(1)}" cy="${(y*H).toFixed(1)}" r="${(z*1.3+.3).toFixed(2)}" fill="#fff" opacity="${(z*.6+.15).toFixed(2)}"/>`).join("");
+const r1=st.pos.runtime,r2=st.pos.formal;
+const bx=st.narrow?[16,r1[1]-40,W-32,r2[1]-r1[1]+120]:[r1[0]-.1*W,10,.2*W,r2[1]+76];
+h+=`<rect x="${bx[0]}" y="${bx[1]}" width="${bx[2]}" height="${bx[3]}" rx="16" fill="#ffc24b" fill-opacity=".05" stroke="#ffc24b" stroke-opacity=".5" stroke-dasharray="6 6"/><text x="${bx[0]+12}" y="${bx[1]+bx[3]-10}" font-size="12" fill="#ffc24b">parallel region</text>`;
+const col={p:"#8ea0e8",f:"#ff4d6d",x:"#5be3d0",l:"#ff7a3d"},dash={p:"",f:"7 6",x:"7 6",l:"2 6"};
+for(const [a,b,t,bend] of E){const g=geo(a,b,st.narrow?bend*.6:bend);const pts=[];for(let i=0;i<=24;i++){const tt=g.t0+(g.t1-g.t0)*i/24;pts.push(g.at(tt).map(v=>v.toFixed(1)).join(","))}h+=`<polyline id="e-${a}-${b}" points="${pts.join(" ")}" fill="none" stroke="${col[t]}" stroke-width="${t==="l"?3:2}" stroke-linecap="round" stroke-dasharray="${dash[t]}" opacity=".85" marker-end="url(#ah)"/>`}
+for(const k in S){const [x,y]=st.pos[k],s=S[k],side=st.narrow?s.m[2]:"b";const on=k===st.sel;
+const tx=side==="r"?x+R+18:x,ty=side==="r"?y-2:y+R+18,anc=side==="r"?"start":"middle";
+h+=`<g class="node" tabindex="0" role="button" aria-label="${esc(s.n)}" data-k="${k}"><circle class="halo" cx="${x}" cy="${y}" r="${R+7}" fill="none" stroke="${HEX[s.c]}" stroke-opacity="${on?.95:.25}" stroke-width="${on?2.5:1.5}"/><circle cx="${x}" cy="${y}" r="${R}" fill="url(#g${s.c})"/><ellipse cx="${x}" cy="${y}" rx="${R+13}" ry="6" fill="none" stroke="${HEX[s.c]}" stroke-opacity=".55" transform="rotate(-18 ${x} ${y})"/><text x="${tx}" y="${ty}" text-anchor="${anc}" font-size="14" font-weight="600" fill="#e9edff">${esc(s.n)}</text><text x="${tx}" y="${ty+16}" text-anchor="${anc}" font-size="12" fill="${HEX[s.c]}">${esc(LAYER[s.c])}</text></g>`}
+h+=`<g id="ship0" opacity="0"><path d="M-9 -6L11 0L-9 6L-5 0z" fill="#fff"/><path d="M-6 -3L-16 0L-6 3z" fill="#ff7a3d"/></g><g id="ship1" opacity="0"><path d="M-9 -6L11 0L-9 6L-5 0z" fill="#fff"/><path d="M-6 -3L-16 0L-6 3z" fill="#ff7a3d"/></g>`;
+svg.innerHTML=h;
+}
+const ro=new ResizeObserver(()=>{if(!st.busy)draw()});ro.observe(fig);
+svg.addEventListener("click",e=>{const g=e.target.closest(".node");if(g)select(g.dataset.k)});
+svg.addEventListener("keydown",e=>{const g=e.target.closest(".node");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();select(g.dataset.k)}});
+function select(k){st.sel=k;const s=S[k];document.getElementById("detail").innerHTML=`<span class="tag" style="background:${HEX[s.c]}">${esc(LAYER[s.c])}</span><h3>${esc(s.n)}</h3><p>${esc(s.what)}</p><ul>${s.skills.map(x=>`<li><code>${esc(x)}</code></li>`).join("")}</ul><p><b>In a project:</b> ${esc(s.you)}</p><span class="cmd">${esc(s.cmd)}</span>`;if(!st.busy)draw();else for(const g of svg.querySelectorAll(".node")){const h=g.querySelector(".halo"),on=g.dataset.k===k;h.setAttribute("stroke-opacity",on?.95:.25);h.setAttribute("stroke-width",on?2.5:1.5)}}
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function fly(moves){return new Promise(res=>{const dur=reduce?0:650,t0=performance.now();const gs=moves.map(([a,b,ship])=>{const e=E.find(x=>x[0]===a&&x[1]===b);return{g:geo(a,b,st.narrow?e[3]*.6:e[3]),el:svg.querySelector("#ship"+ship)}});gs.forEach(o=>o.el.setAttribute("opacity","1"));const step=now=>{const t=dur?Math.min(1,(now-t0)/dur):1;const e=t<.5?2*t*t:1-(-2*t+2)**2/2;for(const o of gs){const tt=o.g.t0+(o.g.t1-o.g.t0)*e,p=o.g.at(tt),q=o.g.at(Math.min(1,tt+.01));const ang=Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI;o.el.setAttribute("transform",`translate(${p[0].toFixed(1)} ${p[1].toFixed(1)}) rotate(${ang.toFixed(1)})`)}t<1?requestAnimationFrame(step):res()};requestAnimationFrame(step)})}
+const logEl=document.getElementById("log");
+function log(t,c){const d=document.createElement("div");d.className=c||"";d.textContent=t;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight}
+const slop=()=>+document.getElementById("slop").value/100;
+const pFail=(base,tries)=>Math.min(.9,slop()*base*Math.pow(.86,st.rule)*Math.pow(.45,tries));
+function stats(){document.getElementById("sLand").textContent=st.land;document.getElementById("sRep").textContent=st.rep;document.getElementById("sRule").textContent=st.rule;document.getElementById("sFail").textContent=Math.round(pFail(.7,0)*100)+"%";document.getElementById("slopV").textContent=Math.round(slop()*100)+"%"}
+async function mission(){
+if(st.busy)return;st.busy=true;const btn=document.getElementById("launch");btn.disabled=true;draw();
+const id=st.land+st.rep+st.rule+1;log(`Mission ${id}: change launched.`);
+await fly([["brief","build",0]]);log("Briefing: goal played back, types agreed.","p");
+await fly([["build","static",0]]);
+const tries={static:0,belt:0,gauntlet:0};let hops=0;
+let at="static";
+while(at!=="landed"&&hops<14){hops++;
+if(at==="static"){if(rnd()<pFail(.7,tries.static)){tries.static++;st.rep++;log("Static orbit: tsc and lint failed.","f");await fly([["static","repair",0]]);log("Repair dock: root cause fixed with a failing test first.","p");await fly([["repair","static",0]]);continue}
+log("Static orbit: lint, types and tests green.","p");
+const fr=rnd()<pFail(.45,tries.belt),ff=!fr&&rnd()<pFail(.35,tries.belt);
+await fly([["static","runtime",0],["static","formal",1]]);
+if(fr||ff){tries.belt++;st.rep++;log(fr?"Runtime check: the screenshot shows the wrong value saved.":"Formal check: TLC found a 4-step path that loses an edit.","f");svg.querySelector("#ship1").setAttribute("opacity","0");await fly([[fr?"runtime":"formal","repair",0]]);log("Repair dock: fix lands, back through static orbit.","p");await fly([["repair","static",0]]);continue}
+log("Verification belt: app driven for real, model holds.","p");
+await fly([["runtime","sweep",0],["formal","sweep",1]]);svg.querySelector("#ship1").setAttribute("opacity","0");
+log(`Debris sweep: Comment Sicko deleted ${Math.round(3+slop()*20)} comments.`,"p");
+await fly([["sweep","gauntlet",0]]);
+if(rnd()<pFail(.3,tries.gauntlet)){tries.gauntlet++;st.rep++;log("Adversary gauntlet: a model proved a crash on empty input.","f");await fly([["gauntlet","repair",0]]);await fly([["repair","static",0]]);continue}
+log("Adversary gauntlet: no finding survived a rerun.","p");
+await fly([["gauntlet","human",0]]);
+if(rnd()<pFail(.55,0)){st.rule++;log("Human review: you corrected the agent. /correct encodes it as a lint rule.","l");await fly([["human","forge",0]]);await fly([["forge","static",0]]);stats();continue}
+log("Human review: evidence reads well, approved.","p");
+await fly([["human","landed",0]]);at="landed"}}
+if(at==="landed"){st.land++;log(`Mission ${id} landed with proof attached.`,"w")}else log(`Mission ${id} aborted after too many loops.`,"f");
+svg.querySelector("#ship0").setAttribute("opacity","0");st.busy=false;btn.disabled=false;stats()}
+document.getElementById("launch").addEventListener("click",mission);
+document.getElementById("reset").addEventListener("click",()=>{if(st.busy)return;st.land=st.rep=st.rule=0;logEl.innerHTML="";log("Factory reset.");stats()});
+document.getElementById("slop").addEventListener("input",stats);
+const P=[["code","Codebase","good API design, architecture, refactoring","Briefing, Build",96],["stat","Static analysis","lints, types, compilers, tests, CI","Static orbit, Lesson forge output",80],["ver","Verification","formal and runtime","Runtime check, Formal check, Adversary gauntlet",64],["pro","Prose","rules, skills, CLAUDE.md","Debris sweep, rule table",48],["hum","Human review","you","Human review",32]];
+document.getElementById("pyr").innerHTML=P.map(([c,n,d,s,w])=>`<div style="background:${HEX[c]};width:max(${w}%,260px)"><b>${n}</b> · ${d}<br><span style="font-size:13px">${s}</span></div>`).join("");
+const crew=[
+["/pstack:poteto-mode","Entry point. Picks one of 22 playbooks and runs the other skills for you.","Any feature or bug, in any repo","Use now"],
+["/pstack:statechart","Checks a TLA+ model with TLC or a Lean 4 proof and draws it as Mermaid, with the shortest bug path in plain words.","Concurrent edits, reminder scheduling, import states","Use now"],
+["/pstack:create-formal-verification-skill","Finds where a bug costs most and tests reach least, verifies one property, and leaves a project skill to recheck it.","The lost-edit race in the docking test","Use now"],
+["/pstack:create-verification-skill","Writes a verify-app skill: launch, doctor, drive, evidence, cleanup, plus a feature map.","Driving each new app with screenshots as proof","Use now"],
+["/pstack:no-comments","Spawns Comment Sicko to delete comments and flag the code they excuse.","Before every PR","Use now"],
+["/pstack:correct","Turns repeated corrections into architecture, types, lint, then tests. Keeps a rule table.","Every time you fix the same agent mistake twice","Use now"],
+["/pstack:interrogate and /pstack:blast-radius","Models try to break a diff. Only findings a run proves survive.","Before a release or a demo","Use now"],
+["/pstack:teach, /pstack:how, /pstack:why","Explains a subsystem diagram by diagram, from code and from commit history.","Understanding code Claude wrote for you","Use now"],
+["/pstack:unslop","Cuts AI tells from writing, 30 numbered rules.","CV, pitch decks, cover letters","Use now"],
+["/pstack:maintain-formal-verification-skill and maintain-verification-skill","Brings models and feature maps back in line after the code changes.","Once the first two verify skills exist","Later"],
+["/pstack:arena and /pstack:swarm","N parallel attempts or workers, then merge the best.","Big refactors, when token spend is fine","Later"],
+["verify-this (cursor-team-kit)","Restates a claim falsifiably and returns VERIFIED, NOT VERIFIED or INCONCLUSIVE.","Copy the SKILL.md if you want it","Later"],
+["cli-for-agent","How to design a CLI agents can drive: flags, help, dry-run.","A control CLI for your app, like the lecture's app CLI","Later"],
+["teaching plugin","Skill maps, practice plans, learning retrospectives.","Your own study plans","Later"],
+["Gmail, HubSpot and other third-party plugins","Cursor wrappers around app connectors.","You already have connectors in Claude","Skip"],
+["dyl-stack, origin-apps, cursor-sdk, benny automations","Another engineer's style, or Cursor-only APIs and automations.","Not needed outside Cursor","Skip"]];
+const VC={"Use now":"var(--stat)","Later":"var(--ver)","Skip":"#8a93b8"};
+document.getElementById("crewBody").innerHTML=crew.map(([a,b,c,d])=>`<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td><td>${esc(c)}</td><td><span class="tag" style="background:${VC[d]}">${esc(d)}</span></td></tr>`).join("");
+const steps=[
+["Install once","Double-click <code>install.command</code> in this folder. It installs pstack into Claude Code, copies the <code>/verification-factory</code> skill to <code>~/.claude/skills/</code>, and adds the factory rules to <code>~/.claude/CLAUDE.md</code>, which Claude Code reads in every project."],
+["Pick models","In Claude Code, run <code>/pstack:setup-pstack</code> once. It saves which models do which jobs to <code>~/.claude/rules/pstack-models.md</code>."],
+["Start any new project with the factory","Open Claude Code in the new repo and type <code>/verification-factory</code>. It sets up lint, types, tests and CI, writes a CLAUDE.md with a rule table, and builds a runtime verify skill."],
+["Add a formal check where a bug is costly","When a project has money, permissions, retries or two people editing the same thing, run <code>/pstack:create-formal-verification-skill</code>, then read results with <code>/pstack:statechart</code>. The first TLA+ run downloads Java and TLC, so it needs internet."],
+["Finish every change the same way","Ask for evidence in the first prompt, end with <code>/pstack:no-comments</code>, and run <code>/pstack:interrogate</code> before anything ships."],
+["Close the loop","When you correct an agent twice for the same thing, run <code>/pstack:correct</code>. It turns the lesson into a type, lint or test and adds a row to the project's rule table."]];
+document.getElementById("steps").innerHTML=steps.map(([t,b])=>`<li><h3>${t}</h3><p>${b}</p></li>`).join("");
+const NM=["Amira","Ben","Cai"];
+function say(a){const w=NM[a.i];if(a.k==="open")return`${w} opens the record and sees version ${a.v}.`;if(a.k==="reject")return`${w} saves, but the record moved to version ${a.v}. The save is refused.`;if(a.k==="retry")return`${w} reloads the record.`;return a.saw===a.v?`${w} saves her change. Version ${a.v} becomes ${a.v+1}.`:`${w} saves over version ${a.v} having only seen version ${a.saw}. The other change is gone.`}
+function runCheck(){const n=+document.querySelector("input[name=n]:checked").value,vc=document.getElementById("vc").checked,r=check(n,vc);
+const v=document.getElementById("verdict");v.textContent=r.holds?"Invariant holds: no edit is ever lost":"Invariant broken: an edit can be lost";v.style.color=r.holds?"var(--ok)":"var(--bad)";
+document.getElementById("vnote").textContent=`${r.states} distinct states and ${r.edges} steps explored for ${n} staff, every order of open, save, reject and reload.${r.holds?" With the version check, a stale save is refused and the editor reloads.":" Shortest path to the bug:"}`;
+document.getElementById("trail").innerHTML=r.path.map((a,j)=>`<li data-n="${j+1}" class="${a.k==="save"&&a.saw!==a.v?"bad":""}">${esc(say(a))}</li>`).join("")}
+document.getElementById("run").addEventListener("click",runCheck);
+for(const el of document.querySelectorAll("input[name=n],#vc"))el.addEventListener("change",runCheck);
+document.getElementById("copy").addEventListener("click",async e=>{try{await navigator.clipboard.writeText(document.getElementById("spec").textContent);e.target.textContent="Copied"}catch{e.target.textContent="Select and copy"}setTimeout(()=>e.target.textContent="Copy spec",1800)});
+select("formal");stats();runCheck();
+}
+</script>
+</body>
+</html>
