@@ -32,7 +32,8 @@ test("init detects lint, types and tests from package.json", async () => {
   assert.ok(runs.includes("npm run typecheck"));
   assert.ok(runs.includes("npm test"));
   assert.ok(runs.includes("npm run verify"));
-  assert.ok(runs.some((r) => r.includes("check comments --max 0")));
+  assert.ok(runs.includes("factory check rules"));
+  assert.ok(runs.includes("factory check comments --max 0 ."));
   assert.equal(cfg.stages[0].id, "codebase");
   assert.deepEqual(cfg.rules, []);
   normalize(cfg);

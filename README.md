@@ -40,12 +40,16 @@ Restart Claude Code in the project after `factory hook install`.
 
 ## How the Claude Code hook works
 
-`factory hook install` adds a [Stop hook](https://code.claude.com/docs/en/hooks) to the project's `.claude/settings.json`. When Claude finishes responding:
+`factory hook install` adds a [Stop hook](https://code.claude.com/docs/en/hooks) to the project's `.claude/settings.local.json`. When Claude finishes responding:
 
 1. The factory fingerprints the working tree. If nothing changed since the last run, it lets Claude finish.
 2. Otherwise it runs every station. The dashboard updates live.
 3. If a station fails, it blocks Claude from finishing and sends back the failing check's output, with an instruction to fix the root cause and not to weaken the check.
 4. After `maxRetries` blocked attempts in one turn (default 3), it lets Claude finish and leaves the failure on the dashboard for you. A new message from you resets the count.
+
+The hook is set up once per machine. A hook has to name a program Claude Code can find, and where the factory lives differs from one machine to the next, so the hook goes in `.claude/settings.local.json`, Claude Code's personal settings file, and `factory hook install` adds that file to `.gitignore`. Commit `factory.config.json`; each person who clones the project runs `factory hook install` once. Run it again after moving the factory and it points the hook at the new place.
+
+A team whose members all have `factory` on the PATH Claude Code runs with can share the hook instead: add `{ "type": "command", "command": "factory hook", "timeout": 600 }` as a Stop hook in `.claude/settings.json` by hand. `factory hook install` and the dashboard see it and won't add a second one. Anyone without `factory` on their PATH gets a "command not found" hook error from Claude Code each time it finishes.
 
 ## Configuration
 
@@ -77,6 +81,7 @@ Restart Claude Code in the project after `factory hook install`.
 - **stages** run in order. A stage is one station, or `{ "parallel": [...] }` for stations that run at the same time.
 - **layer** is one of `codebase`, `static`, `verification`, `prose`, `human`. It sets the station's colour.
 - **checks** run one after another inside a station. Each is a shell command run from the project root. A non-zero exit code fails the check. `timeout` is in seconds (default 300).
+- **`factory`** inside a check always means the factory that is doing the run, whether or not `factory` is on your PATH. That keeps the file the same on every machine, so commit it. A config written by an older version may hold `node "/full/path/to/bin/factory.mjs"` instead. It still runs where that path exists; replace it with `factory` to make it work everywhere.
 - **hook.block** set to `false` makes the hook record runs without blocking Claude.
 
 ## Architecture rules
@@ -172,7 +177,7 @@ Runs and events go in `.factory/` at the project root, which `factory init` adds
 ## Development
 
 ```sh
-npm test              # 37 tests on config, rules, runner, hook, evidence, features, checks and the model
+npm test              # 48 tests on config, rules, runner, hook, portability, evidence, features, checks and the model
 node bin/factory.mjs run   # the factory verifies itself
 ```
 

@@ -1,7 +1,7 @@
 import { readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { countComments } from "./checks/comments.mjs";
-import { selfCommand } from "./self.mjs";
+import { FACTORY } from "./self.mjs";
 
 export const CONFIG_FILE = "factory.config.json";
 export const LAYERS = ["codebase", "static", "verification", "prose", "human"];
@@ -113,7 +113,7 @@ export async function detectConfig(root) {
   else if (await exists(join(root, "tsconfig.json"))) staticChecks.push({ name: "types", run: "npx tsc --noEmit" });
   if (scripts.test && !/no test specified/.test(scripts.test)) staticChecks.push({ name: "tests", run: pm === "npm" ? "npm test" : `${pm} test` });
 
-  const stages = [{ id: "codebase", label: "Architecture rules", layer: "codebase", checks: [{ name: "rules", run: `${selfCommand()} check rules` }] }];
+  const stages = [{ id: "codebase", label: "Architecture rules", layer: "codebase", checks: [{ name: "rules", run: `${FACTORY} check rules` }] }];
   if (staticChecks.length) stages.push({ id: "static", label: "Static orbit", layer: "static", checks: staticChecks });
   const belt = [];
   if (scripts.verify) belt.push({ id: "runtime", label: "Runtime check", layer: "verification", checks: [{ name: "verify", run: script("verify") }] });
@@ -129,7 +129,7 @@ export async function detectConfig(root) {
     id: "sweep",
     label: "Debris sweep",
     layer: "prose",
-    checks: [{ name: "comment budget", run: `${selfCommand()} check comments --max ${total} ${scan.join(" ")}` }],
+    checks: [{ name: "comment budget", run: `${FACTORY} check comments --max ${total} ${scan.join(" ")}` }],
   });
   const aliases = {};
   try {

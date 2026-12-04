@@ -141,7 +141,7 @@ cmd_cleanup() {
   mkdir -p "$ev/instance"
   cp "$dir/server.log" "$ev/instance/" 2>/dev/null || true
   [ -d "$dir/repo/.factory" ] && cp -R "$dir/repo/.factory" "$ev/instance/factory-store"
-  [ -f "$dir/repo/.claude/settings.json" ] && cp "$dir/repo/.claude/settings.json" "$ev/instance/claude-settings.json"
+  [ -f "$dir/repo/.claude/settings.local.json" ] && cp "$dir/repo/.claude/settings.local.json" "$ev/instance/claude-settings.local.json"
   rm -rf "$dir"
   echo "removed $dir"
   echo "evidence kept at $ev"

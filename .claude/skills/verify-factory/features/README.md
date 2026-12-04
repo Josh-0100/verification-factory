@@ -21,7 +21,7 @@ The maintained source for verifying what a user of verification-factory sees: th
 
 - CLI proof: the command, its stdout, and its exit code (`echo "exit=$?"`).
 - Dashboard proof: a screenshot before and after the action, plus the `#pillT`, `#log div` and station `aria-label` text.
-- Side-effect proof: the new `.factory/runs/<id>.json` in the copy (id, trigger, ok, per-station ok), plus `state.json` or `.claude/settings.json` where the feature writes them.
+- Side-effect proof: the new `.factory/runs/<id>.json` in the copy (id, trigger, ok, per-station ok), plus `state.json` or `.claude/settings.local.json` where the feature writes them.
 - Save everything under `$($V evidence)`, named `<feature-id>-<step>.<ext>`.
 - Report an entry point you could not reach with the command you tried and the unmet precondition. Never report it as verified through a different entry point.
 

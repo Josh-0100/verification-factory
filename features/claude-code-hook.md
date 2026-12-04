@@ -7,10 +7,12 @@ Claude Code runs the factory each time it finishes a change, and is sent back wi
 - Skips the run when no files changed
 - Stops blocking after maxRetries attempts in one turn
 - A new message from the user resets the count
+- Installing twice adds one hook, and a hook already in `.claude/settings.json` counts
+- Installing again after the factory moves points the hook at the new place
 
 ## How to get to it (user POV)
 
-Run `factory hook install` in the project, then restart Claude Code there.
+Run `factory hook install` in the project, then restart Claude Code there. Each person who clones the project does this once: the hook lives in `.claude/settings.local.json`, which git ignores, because it names where the factory is on that machine.
 
 ## Driving it with the factory CLI
 

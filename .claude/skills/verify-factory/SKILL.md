@@ -10,7 +10,7 @@ The app has two surfaces, both driven here:
 - **CLI** `bin/factory.mjs`: `run`, `status`, `hook`, `hook install`, `model`, `check …`, `ratchet`, `init`. This is the primary surface.
 - **Dashboard** `factory dashboard`: a single page (`ui/index.html`) served by `src/server.mjs`, with live events over SSE from `.factory/events.jsonl`.
 
-Every command writes run history to `<root>/.factory/`, and `hook install` writes `<root>/.claude/settings.json`. **Never drive the real checkout.** It would pollute the user's run history and Stop hook. Always work in an instance: a scratch copy of the working tree with its own dashboard on its own port. Instances are named, so several can run side by side.
+Every command writes run history to `<root>/.factory/`, and `hook install` writes `<root>/.claude/settings.local.json` and `<root>/.gitignore`. **Never drive the real checkout.** It would pollute the user's run history and Stop hook. Always work in an instance: a scratch copy of the working tree with its own dashboard on its own port. Instances are named, so several can run side by side.
 
 All steps use the helper. Run it from the repo root:
 
@@ -97,13 +97,13 @@ The feature map in `features/` has a recipe for each feature. Read `features/REA
 
 ## Evidence
 
-Put proof in `$($V evidence)`. That is `<repo>/.verify/evidence/<name>-<stamp>/`, which is gitignored and **survives cleanup**. Cleanup also copies the instance's `server.log`, its `.factory/` store (`instance/factory-store/`) and any `.claude/settings.json` into it.
+Put proof in `$($V evidence)`. That is `<repo>/.verify/evidence/<name>-<stamp>/`, which is gitignored and **survives cleanup**. Cleanup also copies the instance's `server.log`, its `.factory/` store (`instance/factory-store/`) and any `.claude/settings.local.json` into it.
 
 Proof standards:
 
 - Exercise the real user path: click Run now, type the CLI command, pipe hook JSON on stdin. Do not call `runPipeline` or write `.factory/` files by hand.
 - Capture the action and the resulting state: a screenshot before (`$B screenshot $EV/01-before.png`) and after, plus the mission log and station `aria-label`s as text.
-- Verify the side effects too: a new `.factory/runs/<id>.json` in the copy with the right `trigger` (`cli`, `dashboard`, `claude-code`), events in `events.jsonl`, `state.json` after a hook, `settings.json` after `hook install`. Confirm the real repo's `.factory/runs` did not change.
+- Verify the side effects too: a new `.factory/runs/<id>.json` in the copy with the right `trigger` (`cli`, `dashboard`, `claude-code`), events in `events.jsonl`, `state.json` after a hook, `.claude/settings.local.json` after `hook install`. Confirm the real repo's `.factory/runs` did not change.
 - A failing case is proof too. When a change is meant to block, show the block (a JSON `decision: "block"` from the hook, `Failed at …` in the pill), not only the happy path.
 - Read each screenshot back before citing it.
 
