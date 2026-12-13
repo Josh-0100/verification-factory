@@ -15,12 +15,24 @@ test("a failing change blocks Claude and says what failed", async () => {
   assert.match(r.reason, /Do not weaken, skip or delete the check/);
 });
 
-test("an unchanged project isn't rerun, so Claude isn't nagged", async () => {
+test("an unchanged passing project isn't rerun", async () => {
+  const root = await project({ stages: [{ id: "static", checks: [pass()] }] }, { "a.js": "1" });
+  assert.equal((await handleStop(root, {})).reason, "passed");
+  assert.equal((await handleStop(root, { stop_hook_active: true })).reason, "unchanged");
+});
+
+test("stopping again without fixing the failure is still blocked, up to maxRetries", async () => {
+  const root = await project({ stages: [{ id: "static", checks: [fail()] }], hook: { maxRetries: 2 } }, { "a.js": "1" });
+  const results = [];
+  for (let i = 0; i < 3; i++) results.push((await handleStop(root, { stop_hook_active: i > 0 })).action);
+  assert.deepEqual(results, ["block", "block", "allow"]);
+});
+
+test("a new turn that changes nothing isn't blocked by an old failure", async () => {
   const root = await project({ stages: [{ id: "static", checks: [fail()] }] }, { "a.js": "1" });
-  assert.equal((await handleStop(root, {})).action, "block");
-  const again = await handleStop(root, { stop_hook_active: true });
-  assert.equal(again.action, "allow");
-  assert.equal(again.reason, "unchanged");
+  assert.equal((await handleStop(root, { stop_hook_active: false })).action, "block");
+  const nextTurn = await handleStop(root, { stop_hook_active: false });
+  assert.deepEqual([nextTurn.action, nextTurn.reason], ["allow", "unchanged"]);
 });
 
 test("blocking stops after maxRetries attempts in one turn", async () => {

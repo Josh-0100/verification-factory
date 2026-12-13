@@ -11,8 +11,9 @@ export async function handleStop(root, input) {
   const config = await loadConfig(root);
   const state = await readState(root);
   const fp = await fingerprint(root);
-  if (state.lastFingerprint === fp) return { action: "allow", reason: "unchanged" };
   const blocks = input.stop_hook_active ? state.blocks ?? 0 : 0;
+  const sentBackToFix = blocks > 0;
+  if (state.lastFingerprint === fp && !sentBackToFix) return { action: "allow", reason: "unchanged" };
   let run;
   try {
     run = await runPipeline(root, config, { trigger: "claude-code" });

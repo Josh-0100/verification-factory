@@ -42,7 +42,7 @@ Restart Claude Code in the project after `factory hook install`.
 
 `factory hook install` adds a [Stop hook](https://code.claude.com/docs/en/hooks) to the project's `.claude/settings.local.json`. When Claude finishes responding:
 
-1. The factory fingerprints the working tree. If nothing changed since the last run, it lets Claude finish.
+1. The factory fingerprints the working tree. If nothing changed since the last run, it lets Claude finish, unless it has just sent Claude back to fix a failure in this turn.
 2. Otherwise it runs every station. The dashboard updates live.
 3. If a station fails, it blocks Claude from finishing and sends back the failing check's output, with an instruction to fix the root cause and not to weaken the check.
 4. After `maxRetries` blocked attempts in one turn (default 3), it lets Claude finish and leaves the failure on the dashboard for you. A new message from you resets the count.
