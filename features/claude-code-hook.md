@@ -4,7 +4,8 @@ Claude Code runs the factory each time it finishes a change, and is sent back wi
 
 ## Sub-features
 
-- Skips the run when no files changed
+- Skips the run when no files changed, unless Claude was just sent back to fix a failure
+- Blocks again if Claude stops without fixing the failure
 - Stops blocking after maxRetries attempts in one turn
 - A new message from the user resets the count
 - Installing twice adds one hook, and a hook already in `.claude/settings.json` counts
