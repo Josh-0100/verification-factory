@@ -1,23 +1,32 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { appendEvent, saveRun, acquireLock, releaseLock } from "./store.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { makeCheckDir, collectGlobs, listEvidence } from "./evidence.mjs";
+import { describeFailure, failureBlocks, listThatFits } from "./failure.mjs";
 import { envWhereFactoryIsThisOne } from "./self.mjs";
 
 const TAIL = 8000;
+const MOST_OUTPUT_KEPT = 5_000_000;
+export const MESSAGE_LIMIT = 10000;
+const LEAST_ROOM_PER_CHECK = 600;
 
 export class BusyError extends Error {}
 
 function runCheck(root, check, runId, evidenceDir) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    let out = "";
+    let start = "";
+    let end = "";
     const child = spawn(check.run, { cwd: root, shell: true, env: { ...envWhereFactoryIsThisOne(process.env), FORCE_COLOR: "0", CI: "1", FACTORY_RUN_ID: runId, FACTORY_ROOT: root, FACTORY_EVIDENCE_DIR: evidenceDir }, detached: process.platform !== "win32" });
     const take = (d) => {
-      out += d.toString("utf8");
-      if (out.length > TAIL * 4) out = out.slice(-TAIL * 2);
+      if (start.length < MOST_OUTPUT_KEPT) start += d;
+      else end = (end + d).slice(-TAIL);
     };
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
     child.stdout.on("data", take);
     child.stderr.on("data", take);
     let timedOut = false;
@@ -30,10 +39,11 @@ function runCheck(root, check, runId, evidenceDir) {
       }
     }, check.timeout * 1000);
     child.on("error", (e) => {
-      out += `\n${e.message}`;
+      take(`\n${e.message}`);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      const out = end ? `${start}\n…some output left out…\n${end}` : start;
       const tail = out.length > TAIL ? "…" + out.slice(-TAIL) : out;
       resolve({
         name: check.name,
@@ -43,6 +53,8 @@ function runCheck(root, check, runId, evidenceDir) {
         timedOut,
         ms: Date.now() - t0,
         output: timedOut ? `${tail}\nTimed out after ${check.timeout}s.` : tail,
+        complete: out.length <= TAIL,
+        everything: out,
       });
     });
   });
@@ -56,8 +68,14 @@ async function runStation(root, runId, station, emit) {
     await emit({ type: "check:start", runId, station: station.id, check: c.name });
     const dir = await makeCheckDir(root, runId, station.id, i, c.name);
     const started = Date.now();
-    const r = await runCheck(root, c, runId, dir);
+    const { everything, ...r } = await runCheck(root, c, runId, dir);
     await collectGlobs(root, c.evidence, started, dir);
+    if (!r.ok) {
+      const log = join(dir, "full-output.log");
+      const saved = await mkdir(dir, { recursive: true }).then(() => writeFile(log, everything)).then(() => true, () => false);
+      if (saved) r.log = relative(root, log).replace(/\\/g, "/");
+      r.failures = failureBlocks(everything);
+    }
     r.evidence = await listEvidence(root, runId, dir);
     r.features = c.features;
     checks.push(r);
@@ -103,12 +121,21 @@ export async function runPipeline(root, config, { trigger = "manual", onEvent } 
   }
 }
 
-export function failureSummary(run) {
-  const st = run.stations.find((s) => s.id === run.failedStation);
-  const lines = [`Verification factory: the "${st?.label ?? run.failedStation}" station failed, so this change has not landed.`];
-  for (const c of st?.checks.filter((c) => !c.ok) ?? []) {
-    lines.push(`\nCheck "${c.name}" (${c.run}) ${c.timedOut ? "timed out" : `exited with code ${c.code}`}. Last output:\n${c.output.slice(-2500)}`);
-  }
-  lines.push("\nFix the root cause, then finish again. Do not weaken, skip or delete the check to make it pass.");
-  return lines.join("\n");
+const FIX_IT = "\n\nFix the root cause, then finish again. Do not weaken, skip or delete the check to make it pass.";
+
+export function failedStations(run) {
+  return run.stations.filter((s) => s.ok === false).map((s) => ({ ...s, checks: s.checks.filter((c) => !c.ok) }));
+}
+
+const quoted = (checks) => checks.map((c) => `"${c.name.length > 100 ? `${c.name.slice(0, 100)}…` : c.name}"`);
+
+export function failureSummary(run, limit = MESSAGE_LIMIT) {
+  const stations = failedStations(run);
+  const checks = stations.flatMap((s) => s.checks);
+  const namesRoom = Math.floor(limit / 2 / stations.length);
+  const opening = stations.map((s) => `Verification factory: the "${s.label}" station failed, so this change has not landed. Failed checks: ${listThatFits(quoted(s.checks), namesRoom, ", ")}.`).join("\n");
+  const room = limit - opening.length - FIX_IT.length;
+  const described = checks.slice(0, Math.max(1, Math.floor(room / LEAST_ROOM_PER_CHECK)));
+  const details = described.map((c) => `\n\n${describeFailure(c, Math.floor(room / described.length) - 2)}`).join("");
+  return (opening + details).slice(0, limit - FIX_IT.length) + FIX_IT;
 }

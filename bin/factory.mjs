@@ -4,13 +4,14 @@ import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
 import { runPipeline, BusyError } from "../src/runner.mjs";
-import { folderToCheck, handleStop, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
+import { checkEverywhere, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
 import { keepOutOfGit } from "../src/gitignore.mjs";
 import { createFactoryServer, listen } from "../src/server.mjs";
 import { listRuns, readRun } from "../src/store.mjs";
 import { commentsCheck } from "../src/checks/comments.mjs";
 import { smokeCheck } from "../src/checks/smoke.mjs";
 import { rulesCheck } from "../src/checks/rules.mjs";
+import { describeFailure } from "../src/failure.mjs";
 import { ratchet } from "../src/ratchet.mjs";
 import { checkLostUpdate } from "../src/model/lost-update.mjs";
 import { lostUpdateChart } from "../src/model/mermaid.mjs";
@@ -67,7 +68,7 @@ function printEvent(ev) {
 
 function printFailures(run) {
   for (const s of run.stations) for (const c of s.checks.filter((c) => !c.ok)) {
-    process.stdout.write(`\n${C.bad}${s.label} › ${c.name}${C.off} (${c.run})\n${c.output.trim().split("\n").slice(-25).join("\n")}\n`);
+    process.stdout.write(`\n${C.bad}${s.label} › ${c.name}${C.off}\n${describeFailure(c, 4000)}\n`);
   }
 }
 
@@ -114,14 +115,14 @@ async function main() {
 
   if (cmd === "hook") {
     const input = await readStdinJson();
-    const hookRoot = folderToCheck(resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || root), input.cwd);
+    const projectDir = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || root);
+    let answer;
     try {
-      const r = await handleStop(hookRoot, input);
-      if (r.action === "block") process.stdout.write(JSON.stringify({ decision: "block", reason: r.reason }));
-      else if (r.notice) process.stdout.write(JSON.stringify({ systemMessage: r.notice }));
+      answer = await checkEverywhere(projectDir, input);
     } catch (e) {
-      process.stdout.write(JSON.stringify({ systemMessage: notChecked(`The factory hit an error: ${e.message}`) }));
+      answer = { systemMessage: notChecked(`The factory hit an error: ${e.message}`) };
     }
+    if (Object.keys(answer).length) process.stdout.write(JSON.stringify(answer));
     return;
   }
 

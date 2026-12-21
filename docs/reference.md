@@ -42,11 +42,11 @@ Restart Claude Code in the project after `factory hook install`.
 
 1. The factory fingerprints the working tree. If nothing changed since a run that passed, it lets Claude finish.
 2. Otherwise it runs every station. The dashboard updates live.
-3. If a station fails, it blocks Claude from finishing and sends back the failing check's output, with an instruction to fix the root cause and not to weaken the check.
+3. If a station fails, it blocks Claude from finishing and tells Claude what failed: every failed check, the lines that name the failure, the command to rerun it, and where its output is saved (`full-output.log` in the check's evidence folder, which leaves out the middle of anything over 5 MB). It adds an instruction to fix the root cause and not to weaken the check.
 4. After `maxRetries` blocked attempts in one turn (default 3), it lets Claude finish and shows you a `NOT LANDED` notice naming the station and check that failed. The checks run again each time Claude stops, and the notice repeats until they pass. A new message from you resets the count, and each Claude Code session has its own.
 5. If the hook can't check the change, it lets Claude finish and shows you a `NOT CHECKED` notice with the reason: `factory.config.json` is missing or broken, another run was in progress, or the factory itself hit an error.
 
-If Claude moves into a git worktree of the same repository, the hook checks that worktree, so it needs its dependencies installed there. It never runs the config of a different repository.
+If Claude moves into a git worktree of the same repository, the hook checks the project and every worktree that session has stopped in, until the worktree is removed. A worktree needs its own dependencies installed. Messages about one name its folder. It never runs the config of a different repository.
 
 With `"block": false` the hook never sends Claude back, but you still get the `NOT LANDED` notice.
 
