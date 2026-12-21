@@ -5,11 +5,12 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 ## Commands
 
 - `npm test` runs the test suite with `node --test test/*.test.mjs`
-- `node bin/factory.mjs check syntax bin src test` is the lint: every file must parse
+- `node bin/factory.mjs check syntax bin src test prove` is the lint: every file must parse
 - `node bin/factory.mjs check rules` checks the architecture rules
 - There is no type check yet: the code is plain JavaScript
 - `.claude/skills/verify-factory/scripts/vf.sh launch` starts a scratch copy to drive and prove a change (see the `verify-factory` skill)
 - `node bin/factory.mjs run` runs the factory on this repo
+- `node bin/factory.mjs prove` tries known-bad changes on copies and reports which are caught. Run it before a release and after changing the factory. It takes a minute or two
 - `node bin/factory.mjs dashboard` serves the dashboard at http://localhost:4321
 
 ## Layout
@@ -22,6 +23,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 - `src/self.mjs` says how this copy of the factory is called. `shim/factory` is what a check's `factory` command runs: the runner puts `shim/` first on PATH, so the config never names a path.
 - `src/gitignore.mjs` adds entries to a project's `.gitignore`.
 - `src/failure.mjs` finds the lines that name a failure and describes a failed check for the hook and the CLI.
+- `src/prove.mjs` tries the changes listed in `prove/cases.mjs` on throwaway copies. When you add a station or a rule about the checks, add a bad change there.
 - `src/server.mjs` serves the dashboard, evidence files and the event stream.
 - `src/evidence.mjs` gives each check an evidence folder, collects globs, and takes headless Chrome screenshots. `src/features.mjs` reads the feature map and finds each feature's latest proof.
 - `src/checks/` holds the built-in checks, including `rules.mjs` for architecture rules. `src/ratchet.mjs` lowers baselines. `src/model/` holds the lost-update model checker.
@@ -46,4 +48,5 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 | Evidence is only served from inside a run's evidence folder, with a sandbox policy | `runtime` station and `test/evidence.test.mjs` |
 | Every feature in `features/` has a check that proves it | Not enforced yet. Look for "no check" in the dashboard's Feature map |
 | `init` and `hook install` write no machine path into a file the project commits | `test/portable.test.mjs`, `test/hook.test.mjs` |
+| Known-bad changes are caught, and honest ones pass | `factory prove`, run by hand before a release |
 | No runtime dependencies | `codebase` station, rule `no-runtime-dependencies` |

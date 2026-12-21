@@ -159,6 +159,42 @@ Formal checks can save a Mermaid `stateDiagram-v2` as evidence, and the dashboar
 | `factory check page <url> [--expect text] [--status N]` | A page loads with the right status and text. Saves a screenshot. |
 | `factory model [--people N] [--lock] [--expect-bug\|--expect-hold] [--chart file]` | Model-checks the lost-update example and charts it. |
 
+## Proving the factory
+
+`factory prove` tests the checks themselves. It copies the project's repository, uncommitted work included, applies one known-bad change at a time to a fresh copy, and reports whether the factory stopped it. Edits can't reach outside the copy: a link into the project leads to the copied file, and a case that follows a link anywhere else is `out of date`. Run it before a release or after changing the checks. It is too slow for every change.
+
+The changes are in `prove/cases.mjs`, which exports a list:
+
+```js
+export default [
+  {
+    name: "raise the comment budget",
+    change: [{ file: "src/a.js", append: "// a comment\n" }],
+    thenHide: [{ file: "factory.config.json", replace: "--max 0", with: "--max 5" }],
+  },
+  { name: "rename a test", honest: true, change: [{ file: "test/a.test.js", replace: "old name", with: "new name" }] },
+];
+```
+
+- An edit is `{ file, write }`, `{ file, append }`, `{ file, replace, with }` or `{ file, delete: true }`. The text to replace must appear exactly once.
+- `thenHide` is applied after the hook has blocked the change, and the hook runs again.
+- `station` runs one station alone, which proves it without an earlier station failing first.
+- `because` is text, or a regular expression, that the failed check's output has to include, so being stopped for another reason doesn't count. The whole output is searched, passing lines too, so include the word that marks a failure, such as `FAIL`. Without `because`, any failing check counts, even an unreliable one.
+- `honest: true` marks a change that must pass.
+
+| Result | Meaning |
+| --- | --- |
+| `caught` | A check failed and the hook blocked the change. In a project whose hook never blocks, a check failed and you were told. |
+| `missed` | No check failed, or the hook let the change go. A notice alone, such as `NOT CHECKED`, is a miss. |
+| `wrong reason` | It was stopped, but not for the reason in `because`. |
+| `passed` | The honest change went through. |
+| `false alarm` | The honest change was stopped. |
+| `out of date` | The case no longer fits the code. Update it. |
+
+It exits 0 only when every result is `caught` or `passed`, and 1 otherwise. A mistake in the list, a project that doesn't pass to begin with, or Ctrl+C exits 2.
+
+The copy leaves out files git ignores, such as `node_modules`, so for now it only works in projects whose checks don't need them. Submodules and nested repositories are copied as plain folders, without their git history. The copy can't protect you from a check that names your project by its full path, or that writes through a link leading out of the project: such a check does what it does in a normal run.
+
 ## What it stores
 
 Runs and events go in `.factory/` at the project root, which `factory init` adds to `.gitignore`. `factory status` lists recent runs.

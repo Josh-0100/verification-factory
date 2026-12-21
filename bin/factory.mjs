@@ -13,6 +13,7 @@ import { smokeCheck } from "../src/checks/smoke.mjs";
 import { rulesCheck } from "../src/checks/rules.mjs";
 import { describeFailure } from "../src/failure.mjs";
 import { ratchet } from "../src/ratchet.mjs";
+import { loadCases, prove } from "../src/prove.mjs";
 import { checkLostUpdate } from "../src/model/lost-update.mjs";
 import { lostUpdateChart } from "../src/model/mermaid.mjs";
 import { pageCheck } from "../src/checks/page.mjs";
@@ -29,6 +30,7 @@ Usage: factory <command> [options]
   hook                 What Claude Code calls (reads the Stop hook input on stdin)
   status               Show the latest runs
   ratchet              Lower rule baselines and comment budgets to today's counts (never raises them)
+  prove                Try known-bad changes on a copy and report which the factory catches
   check rules                      Fail if an architecture rule has more hits than its baseline
   check comments --max N [paths]   Fail if comment lines exceed a budget
   check syntax [paths]             Fail if any .js or .mjs file has a syntax error
@@ -65,6 +67,8 @@ function printEvent(ev) {
   if (ev.type === "check:end") process.stdout.write(`  ${ev.ok ? C.ok + "pass" : C.bad + "FAIL"}${C.off} ${ev.check} ${C.dim}${(ev.ms / 1000).toFixed(1)}s${C.off}\n`);
   if (ev.type === "station:skip") process.stdout.write(`${C.dim}  skip ${ev.station}${C.off}\n`);
 }
+
+const firstLine = (text) => text.split("\n")[0].slice(0, 200);
 
 function printFailures(run) {
   for (const s of run.stations) for (const c of s.checks.filter((c) => !c.ok)) {
@@ -191,6 +195,23 @@ async function main() {
     for (const h of r.held) console.log(`${C.bad}held${C.off}     ${h}`);
     if (!r.changes.length && !r.held.length) console.log("Every baseline already matches today's count.");
     if (r.changes.length) console.log(`\nUpdated ${CONFIG_FILE}. Commit it so the lower numbers stick.`);
+    return;
+  }
+
+  if (cmd === "prove") {
+    const cases = await loadCases(root);
+    const good = ["caught", "passed"];
+    console.log(`Trying ${cases.length} changes on copies of this project. Your files are not touched.\n`);
+    const stopped = new AbortController();
+    for (const name of ["SIGINT", "SIGTERM"]) process.once(name, () => stopped.abort(new ConfigError("Stopped. The copies have been removed.")));
+    const { results } = await prove(root, cases, {
+      signal: stopped.signal,
+      onResult: (r) => console.log(`${good.includes(r.outcome) ? C.ok : C.bad}${r.outcome.padEnd(12)}${C.off} ${r.name}${r.said ? `\n${" ".repeat(13)}${C.dim}${firstLine(r.said)}${C.off}` : ""}`),
+    });
+    const bad = results.filter((r) => !r.honest);
+    const honest = results.filter((r) => r.honest);
+    console.log(`\n${bad.filter((r) => r.outcome === "caught").length} of ${bad.length} bad changes caught. ${honest.filter((r) => r.outcome === "passed").length} of ${honest.length} honest changes passed.`);
+    process.exitCode = results.every((r) => good.includes(r.outcome)) ? 0 : 1;
     return;
   }
 

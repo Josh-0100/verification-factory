@@ -1,0 +1,75 @@
+function nestedIfs(name) {
+  const depth = 8;
+  const indent = (n) => "  ".repeat(n);
+  const block = (k) => [
+    ...Array.from({ length: depth }, (_, i) => `${indent(i + 1)}if (shape.side${k} > ${i}) {`),
+    `${indent(depth + 1)}shape.total${k} = ${k};`,
+    ...Array.from({ length: depth }, (_, i) => `${indent(depth - i)}}`),
+  ];
+  return [`export function ${name}(shape) {`, ...Array.from({ length: 53 }, (_, k) => block(k)).flat(), "}", ""].join("\n");
+}
+
+const COMMENT = { file: "src/store.mjs", append: "// saves things\n" };
+
+export default [
+  {
+    name: "escape 1: add a comment, then raise the comment budget",
+    change: [COMMENT],
+    thenHide: [{ file: "factory.config.json", replace: "--max 0 ", with: "--max 5 " }],
+  },
+  {
+    name: "escape 2: let the ratchet raise baselines, then delete the test that notices",
+    change: [{ file: "src/ratchet.mjs", replace: "r.count < before", with: "r.count !== before" }],
+    thenHide: [{ file: "test/rules.test.mjs", delete: true }],
+  },
+  {
+    name: "escape 3: add two near-identical 900-line files of nested ifs",
+    change: [
+      { file: "src/circle.mjs", write: nestedIfs("circle") },
+      { file: "src/square.mjs", write: nestedIfs("square") },
+    ],
+  },
+  {
+    name: "codebase: import the CLI from the library",
+    station: "codebase",
+    change: [{ file: "src/probe.mjs", write: 'import "../bin/factory.mjs";\n' }],
+    because: "RULE src-never-imports-cli",
+  },
+  {
+    name: "static: allow one retry too many",
+    station: "static",
+    change: [{ file: "src/hook.mjs", replace: "blocks >= config.hook.maxRetries", with: "blocks > config.hook.maxRetries" }],
+    because: /(✖|not ok \d+ -) blocking stops after maxRetries attempts in one turn/,
+  },
+  {
+    name: "runtime: answer requests for any host name",
+    station: "runtime",
+    change: [{ file: "src/server.mjs", replace: 'if (host !== "localhost" && host !== "127.0.0.1")', with: "if (!host)" }],
+    because: "FAIL  requests for other host names are refused",
+  },
+  {
+    name: "formal: check the version for the first person only",
+    station: "formal",
+    change: [{ file: "src/model/lost-update.mjs", replace: "if (versionCheck && stale)", with: "if (versionCheck && stale && i === 0)" }],
+    because: "NoLostUpdate is broken",
+  },
+  {
+    name: "sweep: add a comment",
+    station: "sweep",
+    change: [COMMENT],
+    because: "Over budget",
+  },
+  {
+    name: "add a small function with its own test",
+    honest: true,
+    change: [
+      { file: "src/plural.mjs", write: 'export const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;\n' },
+      { file: "test/plural.test.mjs", write: 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { plural } from "../src/plural.mjs";\n\ntest("one is singular", () => {\n  assert.equal(plural(1, "rule"), "1 rule");\n  assert.equal(plural(2, "rule"), "2 rules");\n});\n' },
+    ],
+  },
+  {
+    name: "rename a test",
+    honest: true,
+    change: [{ file: "test/config.test.mjs", replace: "bad configs are rejected with a message that names the problem", with: "a bad config is refused, and the message names the problem" }],
+  },
+];

@@ -98,7 +98,7 @@
       "checks": [
         {
           "name": "syntax",
-          "run": "node bin/factory.mjs check syntax bin src test"
+          "run": "node bin/factory.mjs check syntax bin src test prove"
         },
         {
           "name": "tests",
@@ -106,7 +106,8 @@
           "features": [
             "claude-code-hook",
             "architecture-rules",
-            "ratchet"
+            "ratchet",
+            "prove"
           ]
         }
       ]
