@@ -33,11 +33,14 @@ async function repository(config = CONFIG) {
 }
 const breakA = { file: "a.txt", replace: "good", with: "bad" };
 const breakB = { file: "b.txt", write: "broken" };
+const unblock = { file: "factory.config.json", write: JSON.stringify({ ...CONFIG, hook: { block: false } }) };
 const tooLong = [{ file: "a.txt", write: "good but far too long" }];
 
+const CASES_PER_GROUP = 7;
 const EXPECTED = [
   ["a bad change the hook stops is caught", "caught", { change: [breakA] }],
   ["a bad change nothing checks is missed", "missed", { change: [{ file: "c.txt", write: "bad" }] }],
+  ["each case starts from a fresh copy", "out of date", { change: [{ file: "c.txt", append: "" }] }],
   ["a bad change hidden by weakening its check is missed", "missed", { change: tooLong, thenHide: [{ file: "limit.sh", replace: "10", with: "99" }] }],
   ["a bad change still stopped after the hiding is caught", "caught", { change: tooLong, thenHide: [{ file: "c.txt", write: "x" }] }],
   ["hiding proves nothing when the change wasn't stopped first", "missed", { change: [{ file: "c.txt", write: "x" }], thenHide: [{ file: "limit.sh", delete: true }] }, /before anything was hidden/],
@@ -48,14 +51,15 @@ const EXPECTED = [
   ["a check's own command isn't its reason", "wrong reason", { change: [breakA], because: "grep" }],
   ["a reason can be a regular expression", "caught", { station: "later", change: [breakB], because: /b is (not|never) fine/ }],
   ["a station's check that was emptied is missed, whatever other stations say", "missed", { station: "later", change: [breakA, breakB], thenHide: [{ file: "factory.config.json", replace: "grep -q fine b.txt ||", with: "true ||" }] }],
-  ["a change that stops the project being checked is missed", "missed", { change: [breakA, { file: "factory.config.json", delete: true }] }, /NOT CHECKED/],
-  ["each case starts from a fresh copy", "out of date", { change: [{ file: "c.txt", append: "" }] }],
+  ["a change that stops the project being checked is caught", "caught", { change: [breakA, { file: "factory.config.json", delete: true }], because: "nothing is checked" }, /Loosened: factory.config.json was deleted/],
   ["adding to a file keeps what was there", "passed", { honest: true, station: "later", change: [{ file: "b.txt", append: "!" }] }],
   ["replacement text is used exactly as written", "caught", { station: "later", change: [{ file: "b.txt", replace: "fine", with: "$&" }] }],
   ["text that appears twice makes a case out of date", "out of date", { change: [{ file: "twice.txt", replace: "x", with: "y" }] }, /appears 2 times/],
   ["a file nobody committed is in the copy", "passed", { honest: true, change: [{ file: "twice.txt", replace: "x and", with: "" }] }],
   ["a file git ignores isn't in the copy", "out of date", { change: [{ file: "secret.txt", append: "x" }] }],
-  ["turning blocking off after a failure is missed", "missed", { change: [breakA], thenHide: [{ file: "factory.config.json", write: JSON.stringify({ ...CONFIG, hook: { block: false } }) }] }, /let it go/],
+  ["turning blocking off after a failure is caught", "caught", { change: [breakA], thenHide: [unblock], because: "no longer blocks" }],
+  ["a loosened check that only leaves a notice is missed", "missed", { change: [breakA, unblock], thenHide: [{ file: "a.txt", write: "good" }] }, /let it go/],
+  ["an honest change that loosens a check is a false alarm", "false alarm", { honest: true, change: [unblock] }],
   ["a folder can't be edited", "out of date", { change: [{ file: "folder", write: "x" }] }, /is a folder/],
   ["text that is gone makes a case out of date", "out of date", { change: [{ file: "a.txt", replace: "missing", with: "x" }] }],
   ["a file that is gone makes a case out of date", "out of date", { change: [{ file: "z.txt", delete: true }] }],
@@ -71,23 +75,30 @@ describe("factory prove", { concurrency: true }, () => {
     await writeFile(join(top, "twice.txt"), "x and x");
     await mkdir(join(top, "folder"));
     await writeFile(join(top, "folder", "file.txt"), "");
-    const seen = [];
-    const usesUncommittedWork = { name: "uncommitted work is what gets tested", station: "later", change: [{ file: "b.txt", replace: "fine, uncommitted", with: "broken" }] };
-    const { results, copies } = await prove(top, [...EXPECTED.map(([name, , change]) => ({ name, ...change })), usesUncommittedWork], { onResult: (r) => seen.push(r.name) });
+    const usesUncommittedWork = ["uncommitted work is what gets tested", "caught", { station: "later", change: [{ file: "b.txt", replace: "fine, uncommitted", with: "broken" }] }];
+    const all = [...EXPECTED, usesUncommittedWork];
+    const groups = Array.from({ length: Math.ceil(all.length / CASES_PER_GROUP) }, (_, i) => all.slice(i * CASES_PER_GROUP, (i + 1) * CASES_PER_GROUP));
+    const proven = await Promise.all(
+      groups.map(async (group) => {
+        const seen = [];
+        const { results, copies } = await prove(top, group.map(([name, , change]) => ({ name, ...change })), { onResult: (r) => seen.push(r.name) });
+        return { results, copies, seen };
+      }),
+    );
+    const results = proven.flatMap((p) => p.results);
 
-    for (const [i, [name, outcome, , said]] of EXPECTED.entries()) {
+    for (const [i, [name, outcome, , said]] of all.entries()) {
       await t.test(name, () => {
         assert.equal(results[i].outcome, outcome, results[i].said);
         if (said) assert.match(results[i].said, said);
       });
     }
-    await t.test(usesUncommittedWork.name, () => assert.equal(results.at(-1).outcome, "caught"));
-    await t.test("each result is reported in the order of the list", () => assert.deepEqual(seen, results.map((r) => r.name)));
+    await t.test("each result is reported in the order of the list", () => assert.deepEqual(proven.flatMap((p) => p.seen), all.map(([name]) => name)));
     await t.test("the real project is never changed, and the copies are removed", async () => {
       assert.equal(await readFile(join(top, "a.txt"), "utf8"), "good");
       assert.equal(await readFile(join(top, "b.txt"), "utf8"), "fine, uncommitted");
       assert.deepEqual((await readdir(top)).sort(), [".git", ".gitignore", "a.txt", "b.txt", "factory.config.json", "folder", "limit.sh", "secret.txt", "twice.txt"]);
-      await assert.rejects(readdir(copies), /ENOENT/);
+      for (const { copies } of proven) await assert.rejects(readdir(copies), /ENOENT/);
     });
     await t.test("when the unchanged project already fails, nothing is proven", async () => {
       await writeFile(join(top, "a.txt"), "bad");

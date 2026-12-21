@@ -56,10 +56,10 @@ async function describeWatched(root, path) {
 export async function fingerprint(root, watch = []) {
   const hash = createHash("sha256");
   for (const path of watch) hash.update(`${await describeWatched(root, path)}\0`);
-  const [commit, checkout] = await Promise.all([git(root, ["rev-parse", "--verify", "-q", "HEAD"]), checkoutOf(root)]);
+  const checkout = await checkoutOf(root);
   const ignoredByGit = checkout?.prefix && (await git(checkout.top, ["check-ignore", "-q", checkout.prefix])) !== null;
   if (checkout && !ignoredByGit) {
-    hash.update(`${commit}\0${await describeRepository(checkout.top, checkout.repository)}`);
+    hash.update(`${checkout.head}\0${await describeRepository(checkout.top, checkout.repository)}`);
     return "git:" + hash.digest("hex").slice(0, 16);
   }
   hash.update(await describeFolder(root, [".git", DIR, "node_modules"]));

@@ -107,7 +107,8 @@
             "claude-code-hook",
             "architecture-rules",
             "ratchet",
-            "prove"
+            "prove",
+            "protected-checks"
           ]
         }
       ]

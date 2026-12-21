@@ -163,13 +163,16 @@ async function tryCase(place, { honest, station, change, thenHide, because }, { 
     seen = await look(true);
   }
   const failed = failedChecks(seen.run);
-  const said = failed.length ? `Failed: ${failed.map((c) => `"${c.name}" in ${c.station}`).join(", ")}.` : seen.notice ?? "";
-  if (honest) return { outcome: seen.run?.ok ? "passed" : "false alarm", said };
+  const loosened = seen.loosened ?? [];
+  const caughtBy = [failed.length && `Failed: ${failed.map((c) => `"${c.name}" in ${c.station}`).join(", ")}.`, loosened.length && `Loosened: ${loosened.join("; ")}.`].filter(Boolean);
+  const said = caughtBy.join(" ") || (seen.notice ?? "");
+  if (honest) return { outcome: seen.run?.ok && !loosened.length ? "passed" : "false alarm", said };
   const letGo = !station && hookBlocks && seen.action !== "block";
-  if (!failed.length || letGo) return { outcome: "missed", said: failed.length ? `${said} The hook let it go anyway.` : said };
+  if (!caughtBy.length || letGo) return { outcome: "missed", said: caughtBy.length ? `${said} The hook let it go anyway.` : said };
   if (because === undefined) return { outcome: "caught", said };
   const reasons = await Promise.all(failed.map((check) => gives(place.project, check, because)));
-  return reasons.includes(true) ? { outcome: "caught", said } : { outcome: "wrong reason", said: `${said} The output never says ${because}` };
+  const isLoosened = loosened.some((change) => (because instanceof RegExp ? because.test(change) : change.includes(because)));
+  return reasons.includes(true) || isLoosened ? { outcome: "caught", said } : { outcome: "wrong reason", said: `${said} The output never says ${because}` };
 }
 
 export async function prove(root, cases, { onResult, signal } = {}) {

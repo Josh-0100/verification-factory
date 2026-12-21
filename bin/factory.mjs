@@ -14,6 +14,9 @@ import { rulesCheck } from "../src/checks/rules.mjs";
 import { describeFailure } from "../src/failure.mjs";
 import { ratchet } from "../src/ratchet.mjs";
 import { loadCases, prove } from "../src/prove.mjs";
+import { approve } from "../src/approved.mjs";
+import { needsApproval, whatWasLoosened } from "../src/loosened.mjs";
+import { createInterface } from "node:readline/promises";
 import { checkLostUpdate } from "../src/model/lost-update.mjs";
 import { lostUpdateChart } from "../src/model/mermaid.mjs";
 import { pageCheck } from "../src/checks/page.mjs";
@@ -30,6 +33,8 @@ Usage: factory <command> [options]
   hook                 What Claude Code calls (reads the Stop hook input on stdin)
   status               Show the latest runs
   ratchet              Lower rule baselines and comment budgets to today's counts (never raises them)
+  check loosened       Fail if the checks were loosened without approval
+  approve              Show how the checks were loosened, and approve it. For you, not for Claude
   prove                Try known-bad changes on a copy and report which the factory catches
   check rules                      Fail if an architecture rule has more hits than its baseline
   check comments --max N [paths]   Fail if comment lines exceed a budget
@@ -101,6 +106,8 @@ async function main() {
     if (!run.ok) printFailures(run);
     if (evidenceLost(run)) console.log(`\n${evidenceLost(run)}`);
     console.log(`\n${run.ok ? C.ok + "Landed" : C.bad + "Repair dock: " + run.failedStation}${C.off} ${C.dim}in ${(run.ms / 1000).toFixed(1)}s, run ${run.id}${C.off}`);
+    const loosened = await whatWasLoosened(root);
+    if (loosened?.waiting.length) console.log(`\n${needsApproval(loosened, root)}`);
     process.exitCode = run.ok ? 0 : 1;
     return;
   }
@@ -196,6 +203,26 @@ async function main() {
     if (!r.changes.length && !r.held.length) console.log("Every baseline already matches today's count.");
     if (r.changes.length) console.log(`\nUpdated ${CONFIG_FILE}. Commit it so the lower numbers stick.`);
     return;
+  }
+
+  if (cmd === "approve" || (cmd === "check" && sub === "loosened")) {
+    const loosened = await whatWasLoosened(root);
+    if (!loosened) throw new ConfigError("There is nothing to compare with yet. This needs a git repository with a commit.");
+    const { waiting, approved, from } = loosened;
+    for (const change of approved) console.log(`${C.dim}approved${C.off}  ${change}`);
+    if (!waiting.length) return console.log(`${C.ok}Nothing to approve.${C.off} The checks are at least as strict as in ${from}.`);
+    console.log(`Compared with ${from}, the checks were loosened:\n`);
+    for (const change of waiting) console.log(`${C.bad}loosened${C.off}  ${change}`);
+    process.exitCode = 1;
+    if (cmd === "check") return;
+    if (!process.stdin.isTTY) return console.log("\nNot approved. Only a person can approve this, by running factory approve in their own terminal.");
+    const terminal = createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await terminal.question('\nType "approve" to accept exactly these changes: ');
+    terminal.close();
+    if (answer.trim() !== "approve") return console.log("Not approved.");
+    await approve(root, waiting);
+    process.exitCode = 0;
+    return console.log("Approved. Anything loosened further will need approval again.");
   }
 
   if (cmd === "prove") {

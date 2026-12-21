@@ -5,7 +5,8 @@ import { keepOutOfGit } from "./gitignore.mjs";
 import { ConfigError, loadConfig } from "./config.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { foldersToCheck } from "./worktrees.mjs";
-import { readBlocks, readState, writeBlocks, writeState } from "./store.mjs";
+import { goodToKnow, needsApproval, undoOrExplain, whatWasLoosened } from "./loosened.mjs";
+import { readBlocks, readState, readTold, writeBlocks, writeState, writeTold } from "./store.mjs";
 import { shareRoom } from "./failure.mjs";
 import { runPipeline, evidenceLost, failedStations, failureSummary, BusyError, MESSAGE_LIMIT } from "./runner.mjs";
 
@@ -41,6 +42,13 @@ async function checkWorktrees(projectDir, input) {
   }
 }
 
+function whyBlocked({ run, loosening }, room) {
+  if (!run || run.ok) return loosening.slice(0, room);
+  if (!loosening) return failureSummary(run, room);
+  const first = loosening.slice(0, Math.floor(room / 2));
+  return `${first}\n\n${failureSummary(run, room - first.length - 2)}`;
+}
+
 export async function checkEverywhere(projectDir, input) {
   const claudeIsInTheProject = !input.cwd || (await sameFolder(projectDir, input.cwd));
   const about = (folder, text) => {
@@ -49,7 +57,7 @@ export async function checkEverywhere(projectDir, input) {
   };
   const results = [{ folder: projectDir, ...(await checkFolder(projectDir, input)) }, ...(await checkWorktrees(projectDir, input))];
   const blocked = results.filter((r) => r.action === "block");
-  const reason = shareRoom(blocked, MESSAGE_LIMIT - 2 * (blocked.length - 1), ({ folder, run }, room) => about(folder, failureSummary(run, room - about(folder, "").length - 2))).join("\n\n");
+  const reason = shareRoom(blocked, MESSAGE_LIMIT - 2 * (blocked.length - 1), ({ folder, ...result }, room) => about(folder, whyBlocked(result, room - about(folder, "").length - 2))).join("\n\n");
   const notice = results.filter((r) => r.notice).map((r) => about(r.folder, r.notice)).join("\n");
   return { ...(reason && { decision: "block", reason: reason.toWellFormed() }), ...(notice && { systemMessage: notice.toWellFormed() }) };
 }
@@ -59,7 +67,36 @@ function notLanded(run, root) {
   return `Verification factory: NOT LANDED. ${failed.join(" ")} Run factory status --root "${root}" to see the output.`;
 }
 
-export async function handleStop(root, input, { signal } = {}) {
+async function compareChecks(root) {
+  const loosened = await whatWasLoosened(root);
+  if (!loosened) return {};
+  const told = await readTold(root);
+  const { waiting, worthKnowing } = loosened;
+  await writeTold(root, [...waiting, ...worthKnowing]);
+  const isNew = (change) => !told.includes(change);
+  const canSendBack = loosened.hookBefore?.block ?? true;
+  return { loosened, sendBack: canSendBack && waiting.some(isNew), news: worthKnowing.filter(isNew) };
+}
+
+export async function handleStop(root, input, options) {
+  const compared = await compareChecks(root).catch((e) => ({ problem: notChecked(`The factory could not tell whether the checks were loosened: ${e.message}`) }));
+  const result = await runTheLine(root, input, options);
+  const { loosened, sendBack, news = [], problem } = compared;
+  const waiting = loosened?.waiting ?? [];
+  if (loosened && result.run?.ok) await loosened.accept();
+  const block = result.action === "block" || sendBack;
+  const notices = [result.notice, problem, waiting.length && !block && needsApproval(loosened, root), news.length && goodToKnow(news)].filter(Boolean);
+  return {
+    ...result,
+    action: block ? "block" : result.action,
+    notice: notices.join("\n") || undefined,
+    loosened: waiting,
+    ...(waiting.length && block && { loosening: undoOrExplain(loosened) }),
+    ...(block && !result.run?.stations && { reason: "loosened" }),
+  };
+}
+
+async function runTheLine(root, input, { signal } = {}) {
   let config;
   try {
     config = await loadConfig(root);

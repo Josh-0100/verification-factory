@@ -181,3 +181,19 @@ export async function acquireLock(root) {
 export async function releaseLock(root) {
   await unlink(join(root, DIR, "run.lock")).catch(() => {});
 }
+
+const TOLD = "told.json";
+
+export async function readTold(root) {
+  const text = await readFile(join(root, DIR, TOLD), "utf8").catch(() => "[]");
+  try {
+    return JSON.parse(text);
+  } catch {
+    return [];
+  }
+}
+
+export async function writeTold(root, changes) {
+  await ensureStore(root);
+  await writeFile(join(root, DIR, TOLD), JSON.stringify(changes));
+}
