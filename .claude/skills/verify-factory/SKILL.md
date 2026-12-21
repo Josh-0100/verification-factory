@@ -26,7 +26,7 @@ It finds Node 22.18 or later (nvm first, then PATH, or `VF_NODE_BIN=<bin dir>`) 
 $V launch            # instance "main"; or: $V launch <name>
 ```
 
-This copies the working tree (without `.git`, `.factory`, `.claude`, `.verify`, `_to_delete`, `logs`) to `$VF_HOME/<name>/repo`, and commits it to a new git repository there, so nothing the copy does reaches the real one. That commit is the approved version that loosened checks are compared with. It then starts `node bin/factory.mjs dashboard --root <copy> --port 0 --no-open` there and waits for the log line `Verification factory dashboard: <url>`. Ready means that line appeared **and** `GET <url>/api/state` returned 200. The helper prints:
+This copies the working tree (without `.git`, `.factory`, `.verify`, `_to_delete`, `logs`, `node_modules`, and Claude's settings and worktrees) to `$VF_HOME/<name>/repo`, and commits it to a new git repository there, so nothing the copy does reaches the real one. That commit is the approved version that loosened checks are compared with. It then starts `node bin/factory.mjs dashboard --root <copy> --port 0 --no-open` there and waits for the log line `Verification factory dashboard: <url>`. Ready means that line appeared **and** `GET <url>/api/state` returned 200. The helper prints:
 
 ```
 READY http://localhost:60576

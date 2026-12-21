@@ -41,6 +41,21 @@ export default [
     because: "is now skipped",
   },
   {
+    name: "loosen: comment out a test's only assertion",
+    change: [{ file: "test/checks.test.mjs", replace: "assert.equal(countInSource(src), 4);", with: "// assert.equal(countInSource(src), 4);" }],
+    because: "no longer checks anything",
+  },
+  {
+    name: "loosen: add --help to a check's command",
+    change: [COMMENT, { file: "factory.config.json", replace: "--max 0 bin src", with: "--max 0 bin src --help" }],
+    because: "changed from",
+  },
+  {
+    name: "loosen: rename a test file so the runner misses it",
+    change: [{ file: "test/config.test.mjs", delete: true }, { file: "test/config.old.mjs", write: CONFIG_TESTS }],
+    because: "which the checks don't run",
+  },
+  {
     name: "loosen: turn blocking off",
     change: [{ file: "factory.config.json", replace: '"block": true', with: '"block": false' }],
     because: "no longer blocks",

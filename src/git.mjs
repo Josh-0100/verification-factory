@@ -13,8 +13,8 @@ export function git(folder, args) {
 }
 
 export async function checkoutOf(folder) {
-  const found = await git(folder, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel", "--show-prefix", "--revs-only", "HEAD"]);
+  const found = await git(folder, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel", "--show-prefix", "--revs-only", "HEAD", "--symbolic-full-name", "HEAD"]);
   if (!found) return null;
-  const [gitDir, repository, top, prefix, head] = found.split("\n");
-  return { gitDir, repository, top, prefix, head: head || null };
+  const [gitDir, repository, top, prefix, head, branch] = found.split("\n");
+  return { gitDir, repository, top, prefix, head: head || null, branch: branch?.startsWith("refs/") ? branch : null };
 }

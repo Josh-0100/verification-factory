@@ -62,7 +62,7 @@ cmd_launch() {
     echo "Instance $name exists but its server is down. Run cleanup $name first." >&2; exit 1
   fi
   mkdir -p "$dir"
-  rsync -a --exclude .factory --exclude _to_delete --exclude logs --exclude node_modules --exclude .claude --exclude .verify --exclude .git "$REPO/" "$dir/repo/"
+  rsync -a --exclude .factory --exclude _to_delete --exclude logs --exclude node_modules --exclude '.claude/worktrees' --exclude '.claude/settings*' --exclude .verify --exclude .git "$REPO/" "$dir/repo/"
   own_repository "$dir/repo"
   local ev="$EVIDENCE_ROOT/$name-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$ev"

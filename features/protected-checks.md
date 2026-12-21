@@ -6,8 +6,10 @@ Compares the checks with the approved version, so a change can't pass by weakeni
 
 - Names every loosened limit, baseline, rule, check, station, script, hook setting and test
 - Sends Claude back once, then shows the user `NEEDS APPROVAL` at every stop
-- `factory approve` accepts exactly what it shows
+- `factory approve` accepts exactly what it shows, until the change is undone or merged
+- Keeps an approved version for each branch when there is no remote
 - `factory check loosened` fails in CI when something was loosened
+- Mentions changed lint, TypeScript and test-runner settings, without needing approval
 - Leaves tightening, adding, renaming, moving and rewriting tests alone
 
 ## How to get to it (user POV)

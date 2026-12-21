@@ -25,4 +25,4 @@ Preconditions:
 
 ## Gotchas
 
-- Approvals are kept in the repository's own git folder, so a new clone starts without them.
+- Approvals are kept for each branch in `verification-factory-approved/` inside the repository's own git folder, so a new clone starts without them.

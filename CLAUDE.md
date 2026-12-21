@@ -23,7 +23,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 - `src/self.mjs` says how this copy of the factory is called. `shim/factory` is what a check's `factory` command runs: the runner puts `shim/` first on PATH, so the config never names a path.
 - `src/gitignore.mjs` adds entries to a project's `.gitignore`.
 - `src/failure.mjs` finds the lines that name a failure and describes a failed check for the hook and the CLI.
-- `src/checks/bloat.mjs` measures length, nesting and duplicates, reading code with `src/checks/shape.mjs`.
+- `src/checks/bloat.mjs` measures length, nesting and duplicates, using `src/checks/shape.mjs`. `src/checks/read-code.mjs` separates code from strings, comments and markup.
 - `src/loosened.mjs` finds how the checks were loosened, using `loosened-config.mjs` and `loosened-tests.mjs`. `src/approved.mjs` knows the approved version and what the user approved.
 - `src/prove.mjs` tries the changes listed in `prove/cases.mjs` on throwaway copies. When you add a station or a rule about the checks, add a bad change there.
 - `src/server.mjs` serves the dashboard, evidence files and the event stream.

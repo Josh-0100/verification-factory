@@ -170,7 +170,7 @@ Formal checks can save a Mermaid `stateDiagram-v2` as evidence, and the dashboar
 | `file` | 400 lines | lines over the limit |
 | `function` | 60 lines | lines over the limit |
 | `depth` | 4 nested `if`, loop, `switch` or `try` blocks | levels over the limit, at the deepest place in each file |
-| `duplicate` | 10 lines in a row | copied lines, ignoring indentation, blank lines, imports and lone brackets |
+| `duplicate` | 10 lines in a row | copied lines, ignoring indentation, blank lines, comments, imports and lone brackets |
 
 ```json
 "bloat": {
@@ -182,30 +182,33 @@ Formal checks can save a Mermaid `stateDiagram-v2` as evidence, and the dashboar
 
 The baseline is how much bloat the project already has. `factory init` sets it to today's count, so old code passes and any more fails. After a cleanup, `factory ratchet` lowers it. Raising a limit or a baseline needs your approval, see [Protecting the checks](#protecting-the-checks).
 
-Tests, and files git ignores, are not measured.
+Tests, files git ignores, and `dist`, `build` and `coverage` folders outside your source are not measured. Inside `src`, `app`, `lib`, `components` or `pages`, a file counts as a test only if it has tests in it or is named like one, such as `cart.test.ts`. When a check fails, files you changed are listed first.
 
 For TypeScript projects, `factory init` also points to [@cloudflare/oxlint-config](https://www.npmjs.com/package/@cloudflare/oxlint-config) for stricter lint rules. The factory doesn't copy those rules. Install it and add its lint command as a check.
 
 ## Protecting the checks
 
-Each time Claude stops, the hook compares your checks with the approved version, not with the copy Claude may have just edited. The approved version is where your branch left `origin/main`, or your remote's default branch. Without a remote, it is the last commit the hook saw with nothing loosened, starting from the commit at its first run.
+Each time Claude stops, the hook compares your checks with the approved version, not with the copy Claude may have just edited. The approved version is where your branch left `origin/main`, or your remote's default branch. Without a remote, it is the last commit the hook saw with nothing loosened, starting from the commit at its first run. Each branch keeps its own, so amending or switching doesn't lose it. If git no longer has that commit, you are told, and `factory approve` starts again from the current one.
 
 **These need your approval:**
 
 - a higher `--max`, bloat limit or baseline
 - a removed or changed check, or a removed station or rule
 - a rule that allows more, covers less or looks for something else, or changed import aliases
-- a `package.json` script that a check runs, changed or removed
+- any change to a check's command, except a lower `--max` or more paths
+- a `package.json` script that a check runs, changed or removed. Adding `&& another command` is free
+- a program that a check runs, emptied or deleted
 - `block` turned off, fewer `maxRetries`, or something dropped from `watch`
-- a test that was deleted, commented out, skipped or left with nothing that checks a result, or one marked `only`
+- a test that was deleted, commented out, skipped, expected to fail, or left with nothing that checks a result, or one marked `only`
+- a test moved to a file that the test command doesn't run
 
-Claude is sent back once, to undo it or explain it. After that you see `NEEDS APPROVAL` with the exact changes at every stop. Run `factory approve` in your own terminal to accept exactly those, or ask Claude to undo them. `factory check loosened` exits 1 when something waits for approval, so you can run it on pull requests. CI needs the full history (`fetch-depth: 0` on GitHub) and doesn't see approvals made on your machine.
+Claude is sent back once, to undo it or explain it. After that you see `NEEDS APPROVAL` with the exact changes at every stop. Run `factory approve` in your own terminal to accept exactly those, or ask Claude to undo them. An approval covers only the old and new values it showed. It ends when the change is undone, or once the change is part of the approved version. `factory check loosened` exits 1 when something waits for approval, so you can run it on pull requests. CI needs the full history (`fetch-depth: 0` on GitHub) and doesn't see approvals made on your machine.
 
-**These are free:** lower limits, more checks, rules, paths and tests, and renaming, moving, regrouping or rewriting tests. A test counts as moved or renamed when it keeps its name or about half its lines.
+**These are free:** lower limits, more checks, rules, paths and tests, and renaming, moving, regrouping or rewriting tests. A test counts as moved or renamed when it keeps its name or more than half its lines.
 
-**These are mentioned once, and need no approval:** a test replaced by a different one in the same file, and edits to lint, TypeScript and test-runner settings or to a file that a check's command names.
+**These are mentioned once, and need no approval:** a test replaced by a different one in the same file, and lint, TypeScript and test-runner settings that were added, edited or deleted, including those inside `package.json` and `pyproject.toml`, or a file that a check's command names.
 
-Tests are read one by one in JavaScript and TypeScript. In other languages, only deleting a whole test file is noticed.
+Tests are read one by one in JavaScript and TypeScript. In other languages, only deleting a whole test file is noticed, and renaming one is free.
 
 ## Proving the factory
 
@@ -258,5 +261,6 @@ Runs and events go in `.factory/` at the project root, which `factory init` adds
 - The hook runs the whole line on every change. Keep slow suites in a later station, or raise `timeout`.
 - Only one run at a time per project. A second run is refused while one is in progress.
 - Protecting the checks stops shortcuts, not a determined agent. Anyone with your terminal can fake a terminal for `factory approve`, edit the approval record in the git folder, move `origin/main` locally, remove the Stop hook, or edit the factory itself. For a stronger guard, run `factory check loosened` in CI from a workflow Claude can't change, protect the main branch, and review changes to `factory.config.json` and the tests yourself.
-- It can't tell when a test is weakened but still checks something: a softer assertion, a removed row in a table of cases, `assert(true)`, or a test wrapped in a condition that is never true. It also can't see a test helper that was weakened.
+- It can't tell when a test is weakened but still checks something: a softer assertion, a removed row in a table of cases, `assert(true)`, or an assertion inside a condition that is never true. It also can't see a test helper that was weakened.
+- Code is read without a full parser, because the factory has no dependencies. Checked against the TypeScript compiler on about 1,850 real files, nesting always matched and function length differed in 4.
 - The bloat check counts lines. It can't tell whether code is good, needed or well named. A copy with its variables renamed isn't seen as a duplicate, and neither is one with a small edit every few lines. Each baseline is a project total, so shrinking one file makes room for growth in another until you run `factory ratchet`.

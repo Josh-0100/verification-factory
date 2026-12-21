@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
@@ -12,6 +12,9 @@ function goAroundApplesGitLauncher() {
 }
 goAroundApplesGitLauncher();
 
+const NO_BACKGROUND_TIDYING = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "maintenance.auto", GIT_CONFIG_VALUE_0: "false", GIT_CONFIG_KEY_1: "gc.auto", GIT_CONFIG_VALUE_1: "0" };
+Object.assign(process.env, NO_BACKGROUND_TIDYING);
+
 const temporaryFolders = [];
 process.on("exit", () => temporaryFolders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 
@@ -19,6 +22,13 @@ export async function temporaryFolder(prefix) {
   const folder = await mkdtemp(join(tmpdir(), prefix));
   temporaryFolders.push(folder);
   return folder;
+}
+
+const originals = new Map();
+export async function copyOf(description, make, to) {
+  const key = JSON.stringify(description);
+  if (!originals.has(key)) originals.set(key, temporaryFolder("vf-original-").then(async (folder) => (await make(folder), folder)));
+  await cp(await originals.get(key), to, { recursive: true });
 }
 
 export async function project(config, files = {}) {

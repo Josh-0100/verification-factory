@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CONFIG_FILE, normalize } from "./config.mjs";
 import { evaluateRules } from "./checks/rules.mjs";
@@ -6,6 +6,11 @@ import { countComments } from "./checks/comments.mjs";
 import { KINDS, measureBloat } from "./checks/bloat.mjs";
 
 const BUDGET = /(check comments --max )(\d+)((?: [^\s&|;]+)*)/;
+
+async function missingPaths(root, paths) {
+  const found = await Promise.all(paths.map((path) => stat(join(root, path)).then(() => true, () => false)));
+  return paths.filter((_, i) => !found[i]);
+}
 
 export async function ratchet(root) {
   const file = join(root, CONFIG_FILE);
@@ -26,7 +31,9 @@ export async function ratchet(root) {
 
   if (config.bloat) {
     const { kinds: measured } = await measureBloat(root, config.bloat);
-    for (const kind of KINDS) {
+    const missing = await missingPaths(root, config.bloat.paths);
+    if (missing.length) held.push(`bloat: "bloat.paths" names ${missing.join(", ")}, which doesn't exist. Fix that first, or the count is too low.`);
+    for (const kind of missing.length ? [] : KINDS) {
       const { total } = measured[kind];
       const before = config.bloat.baseline[kind];
       if (total < before) {

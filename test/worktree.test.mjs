@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkEverywhere } from "../src/hook.mjs";
-import { temporaryFolder } from "./helpers.mjs";
+import { copyOf, temporaryFolder } from "./helpers.mjs";
 
 const FACTORY = join(import.meta.dirname, "..", "bin", "factory.mjs");
 const CHECKS_FOR_GOOD = { stages: [{ id: "static", label: "Static orbit", checks: [{ name: "code", run: "grep -q good a.txt" }] }] };
@@ -20,15 +20,19 @@ function git(cwd, ...args) {
 
 async function repository(config = CHECKS_FOR_GOOD, subfolder = "") {
   const top = join(await temporaryFolder("vf-worktree-"), "main");
+  await copyOf([config, subfolder], (original) => fillRepository(original, config, subfolder), top);
+  return { top, project: join(top, subfolder) };
+}
+
+async function fillRepository(top, config, subfolder) {
   const project = join(top, subfolder);
   await mkdir(project, { recursive: true });
   await writeFile(join(project, "factory.config.json"), JSON.stringify(config));
   await writeFile(join(project, "a.txt"), "good");
   await writeFile(join(top, ".gitignore"), ".factory/\n");
-  await git(top, "init", "-q");
+  await git(top, "init", "-q", "--template=");
   await git(top, "add", "-A");
   await git(top, "commit", "-qm", "base");
-  return { top, project };
 }
 
 async function addWorktree(top) {

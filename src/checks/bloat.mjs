@@ -1,12 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { join, normalize } from "node:path";
+import { changedSinceApproved } from "../approved.mjs";
 import { listSourceFiles } from "../config.mjs";
 import { git } from "../git.mjs";
-import { isTestFile } from "../loosened-tests.mjs";
+import { isTestFile, testsIn } from "../loosened-tests.mjs";
+import { withoutComments } from "./read-code.mjs";
 import { shapeOf } from "./shape.mjs";
 
 const EXTS = [".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".mts", ".cts"];
-const TRIVIAL = /^(?:[\s{}()[\];,.<>/]*|import\b.*|export .* from .*|\} from .*|"use \w+";?)$/;
+const TRIVIAL = /^(?:[\s{}()[\];,.<>/]*|"use \w+";?)$/;
+const IMPORTS = /^(?:import\b[^;"'()]*|export\s+(?:type\s+)?(?:\*|\{)[^;"'()]*\bfrom\s*)["'][^"'\n]*["'].*$/gm;
+const GENERATED = /(?:^|\/)(?:node_modules|\.next|\.factory|dist|build|coverage)\//;
+const IN_SOURCE = /(?:^|\/)(?:src|app|lib|components|pages)\//;
+const NAMED_AS_TEST = /\.(?:test|spec)\.\w+$|(?:^|\/)__tests__\//;
 const MOST_SHOWN = 10;
 
 const ABOUT = {
@@ -21,7 +27,8 @@ function duplicatesIn(files, size) {
   const seen = new Map();
   const found = [];
   for (const { file, text } of files) {
-    const lines = text.split("\n").flatMap((line, i) => (TRIVIAL.test(line.trim()) ? [] : [{ text: line.trim(), line: i + 1 }]));
+    const written = withoutComments(text, file).replace(IMPORTS, (statement) => statement.replace(/[^\n]/g, ""));
+    const lines = written.split("\n").flatMap((line, i) => (TRIVIAL.test(line.trim()) ? [] : [{ text: line.trim(), line: i + 1 }]));
     let copy = null;
     for (let i = 0; i + size <= lines.length; i++) {
       const block = lines.slice(i, i + size).map((l) => l.text).join("\n");
@@ -42,7 +49,7 @@ function duplicatesIn(files, size) {
 }
 
 function oversized({ file, text }, limits) {
-  const { lines, functions, deepest } = shapeOf(text);
+  const { lines, functions, deepest } = shapeOf(text, file);
   return {
     file: lines > limits.file ? [{ file, line: 1, amount: lines - limits.file, detail: `${lines} lines, limit ${limits.file}` }] : [],
     function: functions.filter((f) => f.lines > limits.function).map((f) => ({ file, line: f.line, amount: f.lines - limits.function, detail: `a function of ${f.lines} lines, limit ${limits.function}` })),
@@ -50,16 +57,40 @@ function oversized({ file, text }, limits) {
   };
 }
 
-async function filesToMeasure(root, paths) {
-  const [found, listed] = await Promise.all([listSourceFiles(root, paths, EXTS), git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."])]);
-  const notIgnored = listed === null ? null : new Set(listed.split("\0"));
-  const files = new Set(found.map((file) => normalize(file)));
-  return [...files].filter((file) => !isTestFile(file) && (!notIgnored || notIgnored.has(file)));
+const isGenerated = (file) => {
+  const at = file.search(GENERATED);
+  return at !== -1 && (file.includes("node_modules/") || !IN_SOURCE.test(file.slice(0, at + 1)));
+};
+
+function isTest(file, text) {
+  if (NAMED_AS_TEST.test(file)) return true;
+  if (!isTestFile(file)) return false;
+  const folder = file.search(/(?:^|\/)(?:tests?|specs?|e2e)\//);
+  const isOutsideTheSource = folder !== -1 && !IN_SOURCE.test(file.slice(0, folder + 1));
+  return isOutsideTheSource || testsIn(file, text).length > 0;
+}
+
+async function listFiles(root, paths) {
+  const listed = await git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."]);
+  if (listed === null) return listSourceFiles(root, paths, EXTS);
+  const folders = paths.map((path) => normalize(path).replace(/\/$/, ""));
+  const isWanted = (file) => EXTS.some((ext) => file.endsWith(ext)) && folders.some((folder) => folder === "." || file === folder || file.startsWith(`${folder}/`));
+  return listed.split("\0").filter((file) => isWanted(file) && !isGenerated(file));
+}
+
+async function readIfThere(root, file) {
+  try {
+    return { file, text: await readFile(join(root, file), "utf8") };
+  } catch (e) {
+    if (e.code === "ENOENT" || e.code === "EISDIR") return null;
+    throw e;
+  }
 }
 
 export async function measureBloat(root, { paths, limits }) {
-  const names = await filesToMeasure(root, paths);
-  const files = await Promise.all(names.map(async (file) => ({ file, text: await readFile(join(root, file), "utf8") })));
+  const names = new Set((await listFiles(root, paths)).map((file) => normalize(file)));
+  const read = await Promise.all([...names].sort().map((file) => readIfThere(root, file)));
+  const files = read.filter((f) => f && !isTest(f.file, f.text));
   const each = files.map((file) => oversized(file, limits));
   const hits = { file: each.flatMap((x) => x.file), function: each.flatMap((x) => x.function), depth: each.flatMap((x) => x.depth), duplicate: duplicatesIn(files, limits.duplicate) };
   const kinds = Object.fromEntries(KINDS.map((kind) => [kind, { hits: hits[kind].sort((a, b) => b.amount - a.amount), total: hits[kind].reduce((sum, h) => sum + h.amount, 0) }]));
@@ -71,6 +102,8 @@ export async function bloatCheck(root, bloat) {
   const { fileCount, kinds: measured } = await measureBloat(root, bloat);
   if (!fileCount) return { ok: false, output: `Nothing was checked: no JavaScript or TypeScript files in ${bloat.paths.join(", ")}. Fix "bloat.paths" in factory.config.json.` };
   const lines = [];
+  const ok = KINDS.every((kind) => measured[kind].total <= bloat.baseline[kind]);
+  const changed = ok ? new Set() : await changedSinceApproved(root);
   for (const kind of KINDS) {
     const { total, hits } = measured[kind];
     const allowed = bloat.baseline[kind];
@@ -79,8 +112,10 @@ export async function bloatCheck(root, bloat) {
       continue;
     }
     lines.push(`BLOAT ${kind}: ${total} ${ABOUT[kind].over}, ${total - allowed} over the baseline of ${allowed}.`, `  Do this instead: ${ABOUT[kind].instead}`);
-    for (const h of hits.slice(0, MOST_SHOWN)) lines.push(`  ${h.file}:${h.line}  ${h.detail}`);
-    if (hits.length > MOST_SHOWN) lines.push(`  …and ${hits.length - MOST_SHOWN} more. Start with the files you changed.`);
+    const yours = hits.filter((h) => changed.has(h.file));
+    const shown = [...yours, ...hits.filter((h) => !changed.has(h.file))].slice(0, MOST_SHOWN);
+    for (const h of shown) lines.push(`  ${h.file}:${h.line}  ${h.detail}${changed.has(h.file) ? " (you changed this file)" : ""}`);
+    if (hits.length > MOST_SHOWN) lines.push(`  …and ${hits.length - MOST_SHOWN} more, ${Math.max(0, yours.length - MOST_SHOWN)} of them in files you changed.`);
   }
-  return { ok: KINDS.every((kind) => measured[kind].total <= bloat.baseline[kind]), output: lines.join("\n") };
+  return { ok, output: lines.join("\n") };
 }

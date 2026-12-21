@@ -19,4 +19,4 @@ Stops files, functions, nesting and copied blocks from growing, while leaving ol
 
 ## Gotchas
 
-Tests and files git ignores are not measured.
+Tests, files git ignores, and `dist`, `build` and `coverage` folders outside your source are not measured. Inside `src`, a folder called `tests` or `build` is measured unless its files contain tests.

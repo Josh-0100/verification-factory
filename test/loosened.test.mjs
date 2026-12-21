@@ -7,7 +7,7 @@ import { approve } from "../src/approved.mjs";
 import { checkEverywhere } from "../src/hook.mjs";
 import { loosenedConfig } from "../src/loosened-config.mjs";
 import { whatWasLoosened } from "../src/loosened.mjs";
-import { temporaryFolder } from "./helpers.mjs";
+import { copyOf, temporaryFolder } from "./helpers.mjs";
 
 const CONFIG = {
   aliases: { "@/": "src/" },
@@ -41,19 +41,27 @@ test("every way to loosen the config is named", () => {
     [(c) => (c.rules[0].baseline = 3), /baseline of rule "no-todo" was raised from 2 to 3/],
     [(c) => c.rules[0].allowIn.push("src/new"), /now allows src\/new/],
     [(c) => (c.rules[0].allowIn = ["src"]), /now allows src/],
-    [(c) => (c.rules[0].pattern = "NEVER"), /looks for something else/],
+    [(c) => (c.rules[0].pattern = "NEVER"), /looks for "NEVER" instead of "TODO"/],
     [(c) => (c.rules[0].paths = ["src/a"]), /no longer covers src/],
     [(c) => (c.rules[1].cannotImport = ["bin"]), /no longer covers npm:\*/],
-    [(c) => (c.rules[1].from = "lib"), /looks for something else/],
+    [(c) => (c.rules[1].from = "lib"), /covers "lib" instead of "src"/],
     [(c) => c.rules.shift(), /rule "no-todo" was removed/],
     [(c) => (c.hook.block = false), /no longer blocks/],
     [(c) => (c.hook.maxRetries = 0), /retries were lowered from 3 to 0/],
     [(c) => (c.hook.watch = []), /no longer watches generated/],
-    [(c) => (c.aliases["@/"] = "elsewhere/"), /aliases changed/],
+    [(c) => (c.aliases["@/"] = "elsewhere/"), /aliases.* changed from @\/ to src\/ to @\/ to elsewhere\//],
+    [(c) => (c.rules[0].paths = ["./src"]), /no longer covers src/],
+    ...["--max 3 src --help", "--max 3 src --root .factory", "--max=3 --max 999 src", "--max 3 src\ntrue", "--max 0x1F src", "--max 3 src $(true)"].map((words) => [(c) => budget(c, `factory check comments ${words}`), /check "budget".* changed from/]),
   ];
   for (const [change, expected] of ways) assert.match(loosenedBy(change), expected, String(change));
   assert.match(loosenedConfig(JSON.stringify(CONFIG), null)[0], /was deleted/);
   assert.match(loosenedConfig(JSON.stringify(CONFIG), "{")[0], /no longer works/);
+});
+
+test("a rule that forbids a whole folder is stricter than one that forbids part of it", () => {
+  const rule = (cannotImport) => JSON.stringify({ rules: [{ id: "r", type: "boundary", from: "src/app", cannotImport, message: "Ask for it instead of importing it." }], stages: CONFIG.stages });
+  assert.deepEqual(loosenedConfig(rule(["src/server/db"]), rule(["src/server"])), []);
+  assert.match(loosenedConfig(rule(["src/server"]), rule(["src/server/db"]))[0], /no longer covers src\/server/);
 });
 
 test("two long commands that differ only at the end are never taken for the same change", () => {
@@ -75,6 +83,8 @@ test("tightening, adding and rearranging the config is free", () => {
     (c) => (c.rules[0].paths = ["."]),
     (c) => (c.rules[0].message = "A clearer message than before."),
     (c) => c.rules[1].cannotImport.push("test"),
+    (c) => (c.rules[0].paths = ["src/"]),
+    (c) => (c.rules[1].from = "."),
     (c) => c.rules.push({ id: "new", type: "pattern", pattern: "x", message: "Do something else." }),
     (c) => (c.hook = { maxRetries: 5, watch: ["generated", "more"] }),
   ];
@@ -106,14 +116,17 @@ const save = (root) => {
   git(root, "add", "-A");
   git(root, "commit", "-qm", "saved");
 };
-async function repository(files = {}, { remote = true, tests = "true" } = {}) {
+async function repository(files = {}, options = {}) {
   const root = await temporaryFolder("vf-loosened-");
+  await copyOf([files, options], (original) => fillRepository(original, files, options), root);
+  return root;
+}
+async function fillRepository(root, files, { remote = true, tests = "true" }) {
   const config = { stages: [{ id: "all", label: "All", checks: [{ name: "code", run: "! grep -q bad a.txt" }, { name: "tests", run: tests }] }] };
   await put(root, { "factory.config.json": JSON.stringify(config), "package.json": '{"scripts":{"test":"true"}}', "a.txt": "good", ".gitignore": ".factory/\n", "test/sums.test.mjs": TESTS, ...files });
-  git(root, "init", "-q");
+  git(root, "init", "-q", "--template=");
   save(root);
   if (remote) git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-  return root;
 }
 const after = async (change) => {
   const root = await repository({}, { tests: "npm test --silent" });
@@ -140,6 +153,17 @@ describe("tests", { concurrency: true }, () => {
     "skipping a group": [rewrite('test("adds"', 'describe.skip("all", () => {});\ntest("adds"'), /group "all".* is skipped/],
     "running one test alone": [rewrite('test("adds"', 'test.only("adds"'), /"adds".* is marked "only"/],
     "emptying a test": [rewrite("assert.equal(total, 3);", ""), /"adds".* no longer checks anything/],
+    "commenting an assertion out": [rewrite("assert.equal(total, 3);", "// assert.equal(total, 3);"), /"adds".* no longer checks anything/],
+    "returning before the assertion": [rewrite("assert.equal(total, 3);", "return;\n  assert.equal(total, 3);"), /"adds".* no longer checks anything/],
+    "skipping with a shorthand": [rewrite('"adds", ', '"adds", { skip }, '), /"adds".* is now skipped/],
+    "skipping behind a condition": [rewrite('() => {\n  const total', '(ctx) => {\n  if (slow) return ctx.skip();\n  const total'), /"adds".* is now skipped/],
+    "marking a test as to do from inside": [rewrite('() => {\n  const total', '(t) => {\n  t.todo("later");\n  const total'), /"adds".* is now skipped/],
+    "expecting a test to fail": [rewrite('test("adds"', 'test.fails("adds"'), /"adds".* is now expected to fail/],
+    "moving a test into a skipped one": [rewrite(/test\("adds[^]*?\n}\);/, (t) => `test("flaky", { skip: true }, async (t) => {\n  await t.${t}\n});`), /"adds".* is now skipped/],
+    "skipping a whole file": [rewrite('test("adds"', 'test.skip(true, "flaky");\ntest("adds"'), /"the whole file" in test\/sums.test.mjs is skipped/],
+    "hiding a test from the runner": [(root) => rename(join(root, "test/sums.test.mjs"), join(root, "test/sums.old.mjs")), /"adds" in test\/sums.test.mjs moved to test\/sums.old.mjs, which the checks don't run/],
+    "making a script always pass": [(root) => put(root, { "package.json": '{"scripts":{"test":"true && echo ok || true"}}' }), /"test" script.* changed/],
+    "ending a script with a pass": [(root) => put(root, { "package.json": '{"scripts":{"test":"true && echo ok; exit 0"}}' }), /"test" script.* changed/],
     "changing the script a check runs": [(root) => put(root, { "package.json": '{"scripts":{"test":"echo fine"}}' }), /"test" script.* changed/],
   };
   for (const [name, [change, expected]] of Object.entries(loosenings)) {
@@ -159,11 +183,91 @@ describe("tests", { concurrency: true }, () => {
     "adding a test, even a skipped one": rewrite(/$/, 'test("new", () => {\n  assert.ok(1);\n});\ntest.skip("later", () => {});\n'),
     "changing what a test expects": rewrite("total, 3", "total, 4"),
     "adding a step to a script": (root) => put(root, { "package.json": '{"scripts":{"test":"true && echo more"}}' }),
+    "importing assertions by name": rewrite(/[^]*/, (t) => `import { equal } from "node:assert/strict";\n${t.replaceAll("assert.equal(", "equal(")}`),
+    "a helper inside a group": rewrite(/test\("adds[^]*?\n}\);/, 'describe("sums", () => {\n  const sumIs = (total) => assert.equal(add(1, 2), total);\n  test("adds", () => {\n    sumIs(3);\n  });\n});'),
+    "merging tests into a table": rewrite(/test\("adds[^]*/, 'test.each([[1, 2, 3], [3, -2, 1]])("%i and %i", (a, b, total) => {\n  assert.equal(add(a, b), total);\n});\n'),
     "a test that talks about skipping": rewrite("const total", 'const words = "test.skip( .only(";\n  const total'),
   };
   for (const [name, change] of Object.entries(honest)) {
     test(`${name} is free`, async () => assert.deepEqual((await after(change)).waiting, []));
   }
+
+  const deletedFrom = async (body, file = "test/more.test.ts") => {
+    const root = await repository({ [file]: body });
+    await put(root, { [file]: "" });
+    return (await whatWasLoosened(root)).waiting.join("; ");
+  };
+  test("every way to declare a test is seen when it goes", async () => {
+    const bodies = {
+      "adds %i": 'test.each<Row>([\n  [1, 2],\n])("adds %i", (a, b) => {\n  expect(a).toBe(b);\n});\n',
+      "adds $a": "it.each`\n  a | b\n  ${1} | ${2}\n`(\"adds $a\", ({ a, b }) => {\n  expect(a).toBe(b);\n});\n",
+      typed: 'it<Context>("typed", ({ page }) => {\n  expect(page).toBeTruthy();\n});\n',
+      "should add": 'context("a", () => {\n  specify("should add", () => {\n    expect(1).toBe(1);\n  });\n});\n',
+    };
+    for (const [name, body] of Object.entries(bodies)) assert.ok((await deletedFrom(body)).includes(`${name}" in test/more.test.ts was deleted`), name);
+    assert.match(await deletedFrom(TESTS, "test.js"), /"adds" in test.js was deleted/);
+  });
+
+  test("an emptied test is seen whatever its name and assertion style, even with a helper below", async () => {
+    const styles = ['test("should expect 3", (t) => {\n  assert.equal(add(1, 2), 3);\n});\nfunction helper() {\n  assert.ok(1);\n}\n', 'test("tape", (t) => {\n  t.equal(add(1, 2), 3);\n});\n', 'Deno.test("deno", () => {\n  assertEquals(add(1, 2), 3);\n});\n'];
+    for (const body of styles) {
+      const root = await repository({ "test/more.test.mjs": body });
+      await put(root, { "test/more.test.mjs": body.replace(/^  .*3\);$/m, "  add(1, 2);") });
+      assert.match((await whatWasLoosened(root)).waiting.join(), /no longer checks anything/, body);
+    }
+  });
+
+  test("a deleted test isn't taken for a rename of one that shares a setup line", async () => {
+    const root = await repository({ "test/pay.test.mjs": 'test("refunds", () => {\n  const app = start();\n  app.pay(5);\n  app.refund(5);\n  assert.equal(app.total, 0);\n});\n' });
+    await rm(join(root, "test/pay.test.mjs"));
+    await put(root, { "test/menu.test.mjs": 'test("opens", () => {\n  const app = start();\n  assert.ok(app.menu);\n});\n' });
+    assert.match((await whatWasLoosened(root)).waiting.join(), /"refunds".* was deleted/);
+  });
+
+  test("other languages: deleting a test file is seen, renaming it and deleting fixtures is free", async () => {
+    const python = "def test_adds():\n    assert add(1, 2) == 3\n";
+    const files = { "tests/test_a.py": python, "pkg/a/x_test.go": "func TestA(t *testing.T) {}\n", "pkg/b/x_test.go": "func TestB(t *testing.T) {}\n", "test/README.md": "Notes.\n", "test/fixtures/user.json": "{}\n" };
+    const root = await repository(files);
+    await rm(join(root, "pkg/a/x_test.go"));
+    await rm(join(root, "tests/test_a.py"));
+    assert.deepEqual((await whatWasLoosened(root)).waiting, ["test file pkg/a/x_test.go was deleted", "test file tests/test_a.py was deleted"]);
+    await put(root, { "tests/test_b.py": python, "pkg/a/x_test.go": files["pkg/a/x_test.go"] });
+    await rm(join(root, "test/README.md"));
+    await rm(join(root, "test/fixtures/user.json"));
+    assert.deepEqual((await whatWasLoosened(root)).waiting, []);
+  });
+
+  test("removing setup steps, settings and matchers isn't deleting a test", async () => {
+    const setup = 'test.use({ locale: "en" });\ntest.beforeEach(async ({ page }) => {\n  await page.goto("/");\n});\nconst isIso = (v) => {\n  return iso.test(v);\n};\n';
+    const body = 'test("home", async ({ page }) => {\n  test.setTimeout(30000);\n  await test.step("open", async () => {\n    await page.click("a");\n  });\n  await expect(page).toHaveTitle("x");\n});\n';
+    const root = await repository({ "e2e/home.spec.ts": setup + body });
+    await put(root, { "e2e/home.spec.ts": 'test("home", async ({ page }) => {\n  await page.click("a");\n  await expect(page).toHaveTitle("x");\n});\n' });
+    assert.deepEqual((await whatWasLoosened(root)).waiting, []);
+  });
+
+  test("scripts are followed however they are run, and only from the package that is run", async () => {
+    const scripts = (test) => JSON.stringify({ scripts: { test, verify: "node scripts/verify.mjs" } });
+    const ways = [["npm t"], ["npm run-script test"], ["node --run test"], ["npx npm-run-all lint test"], ["run-s te*"], ["cd web && npm test", "web/package.json"], ["pnpm --filter web test", "web/package.json"], ["npm --prefix web test", "web/package.json"]];
+    for (const [tests, file = "package.json"] of ways) {
+      const root = await repository({ "package.json": scripts("vitest run"), [file]: scripts("vitest run") }, { tests });
+      await put(root, { [file]: scripts("true") });
+      assert.match((await whatWasLoosened(root)).waiting.join(), /"test" script.* changed from "vitest run" to "true"/, tests);
+    }
+    const root = await repository({ "web/package.json": scripts("vitest run"), "package.json": scripts("true"), "scripts/verify.mjs": "check();\n" }, { tests: "npm run verify" });
+    await put(root, { "web/package.json": scripts("true") });
+    assert.deepEqual((await whatWasLoosened(root)).waiting, []);
+    await put(root, { "scripts/verify.mjs": "" });
+    assert.match((await whatWasLoosened(root)).waiting.join(), /scripts\/verify.mjs, which a check runs, is now empty or gone/);
+  });
+
+  test("new and changed test-runner settings are mentioned", async () => {
+    const root = await repository({ ".mocharc.json": "{}", "pyproject.toml": '[project]\nversion = "1"\n[tool.pytest.ini_options]\ntestpaths = ["tests"]\n' });
+    await put(root, { "vitest.config.ts": "export default {}", ".mocharc.json": '{"spec":[]}', "pyproject.toml": '[project]\nversion = "2"\n[tool.pytest.ini_options]\ntestpaths = []\n', "package.json": '{"scripts":{"test":"true"},"jest":{"passWithNoTests":true}}' });
+    assert.deepEqual((await whatWasLoosened(root)).worthKnowing.sort(), [".mocharc.json changed", "the test or lint settings in package.json changed", "the test or lint settings in pyproject.toml changed", "vitest.config.ts was added"]);
+    const quiet = await repository({ "pyproject.toml": '[project]\nversion = "1"\n' });
+    await put(quiet, { "pyproject.toml": '[project]\nversion = "2"\n' });
+    assert.deepEqual((await whatWasLoosened(quiet)).worthKnowing, []);
+  });
 
   test("a replaced test and changed check settings are mentioned, without needing approval", async () => {
     const root = await repository({ "tsconfig.json": "{}" });
@@ -234,6 +338,121 @@ describe("the hook", { concurrency: true }, () => {
     assert.deepEqual(await stop(root), {});
     git(root, "checkout", "-q", "-");
     assert.deepEqual(await stop(root), {});
+  });
+
+  const withPattern = (pattern, baseline = 0) => ({ "factory.config.json": JSON.stringify({ rules: [{ id: "no-todo", type: "pattern", pattern, baseline, message: "Finish it instead." }], stages: [{ id: "all", checks: [{ name: "a", run: "true" }] }] }) });
+
+  test("approving one change to a rule doesn't approve the next", async () => {
+    const root = await repository(withPattern("TODO"));
+    await put(root, withPattern("TODO|FIXME"));
+    await approve(root, (await whatWasLoosened(root)).waiting);
+    assert.deepEqual((await whatWasLoosened(root)).waiting, []);
+    await put(root, withPattern("(?!)"));
+    assert.match((await stop(root)).reason, /looks for "\(\?!\)" instead of "TODO"/);
+  });
+
+  test("an approval ends once the change is undone or becomes the approved version", async () => {
+    for (const remote of [true, false]) {
+      const root = await repository(withPattern("TODO"), { remote });
+      const again = async () => {
+        await put(root, withPattern("TODO", 5));
+        return (await whatWasLoosened(root)).waiting;
+      };
+      await stop(root);
+      await approve(root, await again());
+      await put(root, withPattern("TODO"));
+      assert.deepEqual(await stop(root), {});
+      assert.equal((await again()).length, 1);
+      await approve(root, await again());
+      save(root);
+      if (remote) git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+      assert.deepEqual(await stop(root), {});
+      await put(root, withPattern("TODO"));
+      save(root);
+      if (remote) git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+      await stop(root);
+      await stop(root);
+      assert.equal((await again()).length, 1);
+    }
+  });
+
+  test("an approval ends when the main branch takes the change and later drops it, even if nobody looked in between", async () => {
+    const root = await repository(withPattern("TODO"));
+    const merge = async (files) => {
+      await put(root, files);
+      save(root);
+      git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+    };
+    await put(root, withPattern("TODO", 5));
+    await approve(root, (await whatWasLoosened(root)).waiting);
+    git(root, "stash", "-q");
+    await merge({ "b.txt": "more" });
+    git(root, "stash", "pop", "-q");
+    assert.deepEqual((await whatWasLoosened(root)).waiting, []);
+    await merge(withPattern("TODO", 5));
+    await merge(withPattern("TODO"));
+    await put(root, withPattern("TODO", 5));
+    assert.equal((await whatWasLoosened(root)).waiting.length, 1);
+  });
+
+  test("without a remote, amending the approved commit doesn't get round it", async () => {
+    for (const commits of [1, 2]) {
+      const root = await repository({}, { remote: false });
+      if (commits === 2) {
+        await put(root, { "a.txt": "good again" });
+        save(root);
+      }
+      assert.deepEqual(await stop(root), {});
+      await loosen(root);
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "--amend", "-m", "amended");
+      assert.match((await stop(root)).reason, /"adds".* was deleted/);
+    }
+  });
+
+  test("without a remote, a stray file doesn't stop new tests from being protected", async () => {
+    const root = await repository({}, { remote: false });
+    await stop(root);
+    await put(root, { "notes.txt": "mine", "test/new.test.mjs": 'test("new", () => {\n  assert.equal(1, 1);\n});\n' });
+    git(root, "add", "test");
+    git(root, "commit", "-qm", "new test");
+    assert.deepEqual(await stop(root), {});
+    await rm(join(root, "test/new.test.mjs"));
+    assert.match((await stop(root)).reason, /"new".* was deleted/);
+  });
+
+  test("without a remote, each branch and worktree keeps its own approved version", async () => {
+    const root = await repository({}, { remote: false });
+    await stop(root);
+    const tree = join(await temporaryFolder("vf-tree-"), "feature");
+    git(root, "worktree", "add", "-q", tree, "-b", "feature");
+    await put(tree, { "test/new.test.mjs": 'test("new", () => {\n  assert.equal(1, 1);\n});\n' });
+    save(tree);
+    assert.deepEqual(await stop(tree), {});
+    await put(root, { "b.txt": "more" });
+    save(root);
+    assert.deepEqual(await stop(root), {});
+    await rm(join(tree, "test/new.test.mjs"));
+    assert.match((await stop(tree)).reason, /"new".* was deleted/);
+    await loosen(root);
+    save(root);
+    git(root, "checkout", "-qb", "fresh-start");
+    assert.match((await stop(root)).reason, /"adds".* was deleted/);
+  });
+
+  test("without a remote, a lost approved version is reported until the user approves", async () => {
+    const root = await repository({}, { remote: false });
+    await stop(root);
+    await loosen(root);
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "--amend", "-m", "amended");
+    git(root, "reflog", "expire", "--expire=now", "--all");
+    git(root, "gc", "-q", "--prune=now");
+    assert.match((await stop(root)).reason, /is gone from git/);
+    const { waiting } = await whatWasLoosened(root);
+    assert.equal(waiting.length, 1);
+    await approve(root, waiting);
+    assert.deepEqual((await whatWasLoosened(root)).waiting, []);
   });
 
   test("failing code and a loosened check are both in the message", async () => {
