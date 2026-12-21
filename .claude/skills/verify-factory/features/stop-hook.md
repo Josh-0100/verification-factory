@@ -38,4 +38,4 @@ Preconditions:
 - `stop_hook_active: false` (or missing) resets the block counter. Only `true` lets it accumulate.
 - Without a change, a call with `stop_hook_active` false or missing never blocks. To start the block path again, change the copy again.
 - The installed command is an absolute path into the instance copy. It is meaningless after cleanup, but it is saved in the evidence as `instance/claude-settings.local.json`.
-- The hook resolves its root from `CLAUDE_PROJECT_DIR`, then `cwd` in the JSON, then `--root`. Do not export `CLAUDE_PROJECT_DIR` when driving an instance, or the hook will run against the real repo.
+- The hook resolves its root from `CLAUDE_PROJECT_DIR`, then `cwd` in the JSON, then `--root`. If `cwd` is in another worktree of that same repository, it checks that worktree instead. Do not export `CLAUDE_PROJECT_DIR` when driving an instance, or the hook will run against the real repo.

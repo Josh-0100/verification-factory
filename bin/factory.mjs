@@ -4,7 +4,7 @@ import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
 import { runPipeline, BusyError } from "../src/runner.mjs";
-import { handleStop, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
+import { folderToCheck, handleStop, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
 import { keepOutOfGit } from "../src/gitignore.mjs";
 import { createFactoryServer, listen } from "../src/server.mjs";
 import { listRuns, readRun } from "../src/store.mjs";
@@ -114,7 +114,7 @@ async function main() {
 
   if (cmd === "hook") {
     const input = await readStdinJson();
-    const hookRoot = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || root);
+    const hookRoot = folderToCheck(resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || root), input.cwd);
     try {
       const r = await handleStop(hookRoot, input);
       if (r.action === "block") process.stdout.write(JSON.stringify({ decision: "block", reason: r.reason }));

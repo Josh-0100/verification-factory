@@ -3,9 +3,23 @@ import { dirname, join } from "node:path";
 import { thisMachinesFactory } from "./self.mjs";
 import { keepOutOfGit } from "./gitignore.mjs";
 import { ConfigError, loadConfig } from "./config.mjs";
-import { fingerprint } from "./fingerprint.mjs";
+import { fingerprint, git } from "./fingerprint.mjs";
 import { readBlocks, readState, writeBlocks, writeState } from "./store.mjs";
 import { runPipeline, failureSummary, BusyError } from "./runner.mjs";
+
+function checkoutOf(dir) {
+  const found = git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"]);
+  if (!found) return null;
+  const [repository, top, prefix] = found.toString("utf8").split("\n");
+  return { repository, top, prefix };
+}
+
+export function folderToCheck(projectDir, cwd) {
+  const project = checkoutOf(projectDir);
+  const here = cwd ? checkoutOf(cwd) : null;
+  const inAnotherWorktree = project && here && here.repository === project.repository && here.top !== project.top;
+  return inAnotherWorktree ? join(here.top, project.prefix) : projectDir;
+}
 
 export const notChecked = (why) => `Verification factory: NOT CHECKED. ${why}`;
 

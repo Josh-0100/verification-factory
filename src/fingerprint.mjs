@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { listSourceFiles } from "./config.mjs";
 import { DIR } from "./store.mjs";
 
-function git(root, args) {
+export function git(root, args) {
   const r = spawnSync("git", args, { cwd: root, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
   return r.status === 0 ? r.stdout : null;
 }

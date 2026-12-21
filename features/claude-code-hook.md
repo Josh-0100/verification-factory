@@ -8,6 +8,7 @@ Claude Code runs the factory each time it finishes a change, and is sent back wi
 - Blocks again if Claude stops without fixing the failure
 - Stops blocking after maxRetries attempts in one turn
 - A new message from the user resets the count, and each session has its own
+- Checks the worktree Claude is working in, and never another repository's config
 - Tells the user when failing work is let go (`NOT LANDED`), every turn until it passes
 - Tells the user when a stop couldn't be checked (`NOT CHECKED`)
 - Installing twice adds one hook, and a hook already in `.claude/settings.json` counts

@@ -46,6 +46,8 @@ Restart Claude Code in the project after `factory hook install`.
 4. After `maxRetries` blocked attempts in one turn (default 3), it lets Claude finish and shows you a `NOT LANDED` notice naming the station and check that failed. The checks run again each time Claude stops, and the notice repeats until they pass. A new message from you resets the count, and each Claude Code session has its own.
 5. If the hook can't check the change, it lets Claude finish and shows you a `NOT CHECKED` notice with the reason: `factory.config.json` is missing or broken, another run was in progress, or the factory itself hit an error.
 
+If Claude moves into a git worktree of the same repository, the hook checks that worktree, so it needs its dependencies installed there. It never runs the config of a different repository.
+
 With `"block": false` the hook never sends Claude back, but you still get the `NOT LANDED` notice.
 
 The hook is set up once per machine. A hook has to name a program Claude Code can find, and where the factory lives differs from one machine to the next, so the hook goes in `.claude/settings.local.json`, Claude Code's personal settings file, and `factory hook install` adds that file to `.gitignore`. Commit `factory.config.json`; each person who clones the project runs `factory hook install` once. Run it again after moving the factory and it points the hook at the new place.
