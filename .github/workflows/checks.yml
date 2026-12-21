@@ -1,0 +1,29 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  factory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Run every station
+        run: node bin/factory.mjs run
+      - name: Compare the checks with the base branch, using the base branch's own factory
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/approved" "origin/$GITHUB_BASE_REF"
+          node "$RUNNER_TEMP/approved/bin/factory.mjs" check loosened
