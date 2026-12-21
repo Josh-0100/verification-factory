@@ -53,10 +53,10 @@ async function describeWatched(root, path) {
   return isFolder ? `${path}\0${await describeFolder(join(root, path), [".git", DIR])}` : describePath(root, path);
 }
 
-export async function fingerprint(root, watch = []) {
+export async function fingerprint(root, watch = [], known) {
   const hash = createHash("sha256");
   for (const path of watch) hash.update(`${await describeWatched(root, path)}\0`);
-  const checkout = await checkoutOf(root);
+  const checkout = known === undefined ? await checkoutOf(root) : known;
   const ignoredByGit = checkout?.prefix && (await git(checkout.top, ["check-ignore", "-q", checkout.prefix])) !== null;
   if (checkout && !ignoredByGit) {
     hash.update(`${checkout.head}\0${await describeRepository(checkout.top, checkout.repository)}`);

@@ -2,13 +2,14 @@
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles, lintSuggestion } from "../src/config.mjs";
+import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, lintSuggestion } from "../src/config.mjs";
 import { evidenceLost, runPipeline, BusyError } from "../src/runner.mjs";
 import { checkEverywhere, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
 import { keepOutOfGit } from "../src/gitignore.mjs";
 import { createFactoryServer, listen } from "../src/server.mjs";
 import { listRuns, readRun } from "../src/store.mjs";
 import { commentsCheck } from "../src/checks/comments.mjs";
+import { syntaxCheck } from "../src/checks/syntax.mjs";
 import { smokeCheck } from "../src/checks/smoke.mjs";
 import { rulesCheck } from "../src/checks/rules.mjs";
 import { bloatCheck } from "../src/checks/bloat.mjs";
@@ -175,22 +176,9 @@ async function main() {
 
   if (cmd === "check" && sub === "syntax") {
     const paths = positional(2);
-    const files = await listSourceFiles(root, paths.length ? paths : ["."], [".js", ".mjs", ".cjs"]);
-    let bad = 0;
-    for (const f of files) {
-      const r = await new Promise((res) => {
-        const p = spawn(process.execPath, ["--check", join(root, f)], { stdio: ["ignore", "ignore", "pipe"] });
-        let err = "";
-        p.stderr.on("data", (d) => (err += d));
-        p.on("close", (code) => res({ code, err }));
-      });
-      if (r.code !== 0) {
-        bad++;
-        console.log(`FAIL ${f}\n${r.err.trim()}`);
-      }
-    }
-    console.log(`${files.length - bad} of ${files.length} files parse.`);
-    process.exitCode = bad ? 1 : 0;
+    const r = await syntaxCheck(root, paths.length ? paths : ["."]);
+    console.log(r.output);
+    process.exitCode = r.ok ? 0 : 1;
     return;
   }
 

@@ -9,21 +9,15 @@ async function whereTheyMeet(root, head, commit) {
   return commit === head ? head : firstLine(await git(root, ["merge-base", head, commit]));
 }
 
-async function remoteBranch(root, head) {
-  const refs = await git(root, ["for-each-ref", "--format=%(refname:short) %(objectname) %(symref:short)", "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"]);
-  const branches = (refs ?? "").split("\n").filter(Boolean).map((line) => line.split(" "));
-  const chosen = branches.find(([, , pointsTo]) => pointsTo) ?? branches[0];
-  if (!chosen) return null;
-  const [name, tip, pointsTo] = chosen;
-  const commit = await whereTheyMeet(root, head, tip);
-  return commit && { commit, from: pointsTo || name };
+async function whereItLeft(root, { head, mainBranch }) {
+  const commit = mainBranch && (await whereTheyMeet(root, head, mainBranch.commit));
+  return commit && { commit, from: mainBranch.name };
 }
 
 const recordsFolder = (repository) => join(repository, "verification-factory-approved");
 const recordName = ({ prefix, branch }) => `${createHash("sha256").update(`${prefix}\0${branch}`).digest("hex").slice(0, 16)}.json`;
 
-async function whereWeAre(root) {
-  const checkout = await checkoutOf(root);
+function whereWeAre(checkout) {
   if (!checkout?.head) return null;
   return { ...checkout, branch: checkout.branch ?? `no branch in ${checkout.gitDir}` };
 }
@@ -59,11 +53,11 @@ async function closestRecord(root, head, records) {
 
 const isStillThere = async (root, commit) => (await git(root, ["cat-file", "-e", `${commit}^{commit}`])) !== null;
 
-export async function approvedVersion(root) {
-  const where = await whereWeAre(root);
+export async function approvedVersion(root, checkout) {
+  const where = whereWeAre(checkout === undefined ? await checkoutOf(root) : checkout);
   if (!where) return null;
   const { head } = where;
-  const [{ mine, others }, remote] = await Promise.all([readRecords(where), remoteBranch(root, head)]);
+  const [{ mine, others }, remote] = await Promise.all([readRecords(where), whereItLeft(root, where)]);
   if (remote) return { ...remote, where, head, approved: mine?.approved ?? [], approvedAt: mine?.approvedAt };
   const known = mine?.commit ? mine : await closestRecord(root, head, others);
   const isLost = known !== null && !(await isStillThere(root, known.commit));

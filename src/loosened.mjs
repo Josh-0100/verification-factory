@@ -113,8 +113,8 @@ async function stillApproved(root, base, configChanges) {
   return base.approved.filter((change) => (configChanges.includes(change) ? !moved.includes(CONFIG_FILE) : !moved.some((path) => change.includes(path))));
 }
 
-export async function whatWasLoosened(root) {
-  const base = await approvedVersion(root);
+export async function whatWasLoosened(root, checkout) {
+  const base = await approvedVersion(root, checkout);
   if (!base) return null;
   const files = await filesSince(root, base.commit);
   const packageFiles = files.pathsBefore.filter((path) => basename(path) === "package.json");

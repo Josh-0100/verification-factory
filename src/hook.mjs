@@ -4,6 +4,7 @@ import { thisMachinesFactory } from "./self.mjs";
 import { keepOutOfGit } from "./gitignore.mjs";
 import { ConfigError, loadConfig } from "./config.mjs";
 import { fingerprint } from "./fingerprint.mjs";
+import { checkoutOf } from "./git.mjs";
 import { foldersToCheck } from "./worktrees.mjs";
 import { goodToKnow, needsApproval, undoOrExplain, whatWasLoosened } from "./loosened.mjs";
 import { readBlocks, readState, readTold, writeBlocks, writeState, writeTold } from "./store.mjs";
@@ -19,9 +20,9 @@ async function sameFolder(a, b) {
   return realA === realB;
 }
 
-async function checkFolder(folder, input) {
+async function checkFolder(folder, checkout, input) {
   try {
-    return await handleStop(folder, input);
+    return await handleStop(folder, input, { checkout });
   } catch (e) {
     return allow("error", notChecked(`The factory hit an error: ${e.message}`));
   }
@@ -32,10 +33,10 @@ const CANNOT_CHECK = {
   unreadable: notChecked(`Claude is working here, but git can't read this checkout. If the project's main folder was moved or renamed, run "git worktree repair" with this path from the main folder.`),
 };
 
-async function checkWorktrees(projectDir, input) {
+async function checkWorktrees(projectDir, project, input) {
   try {
     const results = [];
-    for (const { folder, problem } of await foldersToCheck(projectDir, input)) results.push({ folder, ...(problem ? allow(problem, CANNOT_CHECK[problem]) : await checkFolder(folder, input)) });
+    for (const { folder, checkout, problem } of await foldersToCheck(projectDir, project, input)) results.push({ folder, ...(problem ? allow(problem, CANNOT_CHECK[problem]) : await checkFolder(folder, checkout, input)) });
     return results;
   } catch (e) {
     return [{ folder: projectDir, ...allow("error", notChecked(`Any worktree Claude used was skipped, because the factory could not list them: ${e.message}`)) }];
@@ -55,7 +56,8 @@ export async function checkEverywhere(projectDir, input) {
     if (folder !== projectDir) return `In the worktree "${folder}":\n${text}`;
     return claudeIsInTheProject ? text : `In the project folder "${folder}":\n${text}`;
   };
-  const results = [{ folder: projectDir, ...(await checkFolder(projectDir, input)) }, ...(await checkWorktrees(projectDir, input))];
+  const project = await checkoutOf(projectDir);
+  const results = [{ folder: projectDir, ...(await checkFolder(projectDir, project, input)) }, ...(await checkWorktrees(projectDir, project, input))];
   const blocked = results.filter((r) => r.action === "block");
   const reason = shareRoom(blocked, MESSAGE_LIMIT - 2 * (blocked.length - 1), ({ folder, ...result }, room) => about(folder, whyBlocked(result, room - about(folder, "").length - 2))).join("\n\n");
   const notice = results.filter((r) => r.notice).map((r) => about(r.folder, r.notice)).join("\n");
@@ -67,8 +69,8 @@ function notLanded(run, root) {
   return `Verification factory: NOT LANDED. ${failed.join(" ")} Run factory status --root "${root}" to see the output.`;
 }
 
-async function compareChecks(root) {
-  const loosened = await whatWasLoosened(root);
+async function compareChecks(root, checkout) {
+  const loosened = await whatWasLoosened(root, checkout);
   if (!loosened) return {};
   const told = await readTold(root);
   const { waiting, worthKnowing } = loosened;
@@ -78,9 +80,10 @@ async function compareChecks(root) {
   return { loosened, sendBack: canSendBack && waiting.some(isNew), news: worthKnowing.filter(isNew) };
 }
 
-export async function handleStop(root, input, options) {
-  const compared = await compareChecks(root).catch((e) => ({ problem: notChecked(`The factory could not tell whether the checks were loosened: ${e.message}`) }));
-  const result = await runTheLine(root, input, options);
+export async function handleStop(root, input, { signal, checkout: known } = {}) {
+  const checkout = known === undefined ? await checkoutOf(root) : known;
+  const compared = await compareChecks(root, checkout).catch((e) => ({ problem: notChecked(`The factory could not tell whether the checks were loosened: ${e.message}`) }));
+  const result = await runTheLine(root, input, { signal, checkout });
   const { loosened, sendBack, news = [], problem } = compared;
   const waiting = loosened?.waiting ?? [];
   if (loosened && result.run?.ok) await loosened.accept();
@@ -96,7 +99,7 @@ export async function handleStop(root, input, options) {
   };
 }
 
-async function runTheLine(root, input, { signal } = {}) {
+async function runTheLine(root, input, { signal, checkout }) {
   let config;
   try {
     config = await loadConfig(root);
@@ -106,7 +109,7 @@ async function runTheLine(root, input, { signal } = {}) {
   }
   const session = input.session_id;
   const state = await readState(root);
-  const fp = await fingerprint(root, config.hook.watch);
+  const fp = await fingerprint(root, config.hook.watch, checkout);
   if (!input.stop_hook_active) await writeBlocks(root, session, 0);
   const blocks = await readBlocks(root, session);
   const unchanged = state.lastFingerprint === fp && blocks === 0;
