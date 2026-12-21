@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { loadConfig, normalize } from "../src/config.mjs";
 import { fingerprint } from "../src/fingerprint.mjs";
 import { handleStop } from "../src/hook.mjs";
+import { temporaryFolder } from "./helpers.mjs";
 
 const checking = (file, hook) => JSON.stringify({ stages: [{ id: "static", checks: [{ name: "code", run: `grep -q good ${file}` }] }], ...(hook && { hook }) });
 
@@ -27,7 +27,7 @@ async function put(root, files) {
 }
 
 async function repository(files) {
-  const top = await mkdtemp(join(tmpdir(), "vf-fingerprint-"));
+  const top = await temporaryFolder("vf-fingerprint-");
   await put(top, { ".gitignore": ".factory/\n.env\ngenerated/\n", ...files });
   await git(top, "init", "-q");
   await git(top, "add", "-A");
@@ -113,6 +113,53 @@ describe("breaking code after a pass is noticed", { concurrency: true }, () => {
     await put(top, { "model.bin": randomBytes(60_000_000) });
     await breakageIsSeen(top, top, "a.txt");
   });
+});
+
+test("breaking generated code is noticed before the first commit and without git", async () => {
+  for (const setUp of [(top) => git(top, "init", "-q"), async () => {}]) {
+    const top = await temporaryFolder("vf-fingerprint-");
+    await put(top, { "factory.config.json": checking("build/a.txt") });
+    await setUp(top);
+    await breakageIsSeen(top, top, "build/a.txt");
+  }
+});
+
+describe("changes git doesn't show are noticed", { concurrency: true }, () => {
+  test("line endings git converts", async () => {
+    const top = await repository({ ".gitattributes": "* text=auto\n", "a.txt": "one\ntwo\n" });
+    const before = await fingerprint(top);
+    await put(top, { "a.txt": "one\r\ntwo\r\n" });
+    await git(top, "add", "-A");
+    assert.notEqual(await fingerprint(top), before);
+  });
+
+  test("permissions in a repository that ignores them", async () => {
+    const top = await repository({ "run.sh": "true" });
+    await git(top, "config", "core.fileMode", "false");
+    const before = await fingerprint(top);
+    await chmod(join(top, "run.sh"), 0o755);
+    assert.notEqual(await fingerprint(top), before);
+  });
+
+  test("behind a linked folder inside a watched one", async () => {
+    const top = await repository({ "generated/a.txt": "good" });
+    await put(top, { "vendor/b.txt": "b" });
+    await symlink(join(top, "generated"), join(top, "vendor", "lib"));
+    await symlink(join(top, "vendor"), join(top, "vendor", "itself"));
+    const before = await fingerprint(top, ["vendor"]);
+    assert.equal(await fingerprint(top, ["vendor"]), before);
+    await put(top, { "generated/a.txt": "bad" });
+    assert.notEqual(await fingerprint(top, ["vendor"]), before);
+  });
+});
+
+test("bad code swapped out while the checks ran isn't recorded as passed", async () => {
+  const top = await repository({ "a.txt": "good", "factory.config.json": JSON.stringify({ stages: [{ id: "s", checks: [{ name: "c", run: "git stash -q; grep -q good a.txt; seen=$?; git stash pop -q; exit $seen" }] }] }) });
+  await git(top, "config", "user.name", "t");
+  await git(top, "config", "user.email", "t@example.com");
+  await put(top, { "a.txt": "bad" });
+  assert.equal((await handleStop(top, {})).reason, "passed");
+  assert.notEqual((await handleStop(top, {})).reason, "unchanged");
 });
 
 test("an ignored file nobody asked to watch doesn't cause another run", async () => {

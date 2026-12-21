@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, mkdir, readFile, writeFile, chmod, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, writeFile, chmod, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { project } from "./helpers.mjs";
+import { project, temporaryFolder } from "./helpers.mjs";
 
 const HERE = process.cwd();
 const NO_FACTORY_AND_NO_NODE = "/usr/bin:/bin";
@@ -14,7 +13,7 @@ const factoryAt = (checkout) => (root, args, path = NO_FACTORY_AND_NO_NODE) =>
   spawnSync(process.execPath, [join(checkout, "bin", "factory.mjs"), ...args, "--root", root], { env: { PATH: path }, encoding: "utf8" });
 
 async function newProject() {
-  const root = await mkdtemp(join(tmpdir(), "vf-portable-"));
+  const root = await temporaryFolder("vf-portable-");
   await mkdir(join(root, "src"));
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "demo" }));
   await writeFile(join(root, "src", "a.js"), "export const one = 1;\n");
@@ -22,7 +21,7 @@ async function newProject() {
 }
 
 async function factoryInstalledSomewhereElse() {
-  const checkout = await mkdtemp(join(tmpdir(), "vf-elsewhere-"));
+  const checkout = await temporaryFolder("vf-elsewhere-");
   for (const part of ["bin", "src", "shim", "package.json"]) await cp(join(HERE, part), join(checkout, part), { recursive: true });
   return checkout;
 }
@@ -63,7 +62,7 @@ test("a cloned project runs with a factory that lives somewhere else and isn't o
 test("inside a run, factory means the factory doing the run, not another one on PATH", posixOnly, async () => {
   const root = await newProject();
   assert.equal(factoryAt(HERE)(root, ["init"]).status, 0);
-  const impostors = await mkdtemp(join(tmpdir(), "vf-impostor-"));
+  const impostors = await temporaryFolder("vf-impostor-");
   await writeFile(join(impostors, "factory"), "#!/bin/sh\necho wrong factory\nexit 1\n");
   await chmod(join(impostors, "factory"), 0o755);
   const run = factoryAt(HERE)(root, ["run"], `${impostors}:${NO_FACTORY_AND_NO_NODE}`);

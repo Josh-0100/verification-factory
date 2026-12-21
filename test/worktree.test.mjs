@@ -2,10 +2,10 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkEverywhere } from "../src/hook.mjs";
+import { temporaryFolder } from "./helpers.mjs";
 
 const FACTORY = join(import.meta.dirname, "..", "bin", "factory.mjs");
 const CHECKS_FOR_GOOD = { stages: [{ id: "static", label: "Static orbit", checks: [{ name: "code", run: "grep -q good a.txt" }] }] };
@@ -19,7 +19,7 @@ function git(cwd, ...args) {
 }
 
 async function repository(config = CHECKS_FOR_GOOD, subfolder = "") {
-  const top = join(await mkdtemp(join(tmpdir(), "vf-worktree-")), "main");
+  const top = join(await temporaryFolder("vf-worktree-"), "main");
   const project = join(top, subfolder);
   await mkdir(project, { recursive: true });
   await writeFile(join(project, "factory.config.json"), JSON.stringify(config));
@@ -54,6 +54,15 @@ describe("worktrees", { concurrency: true }, () => {
     const worktree = await addWorktree(top);
     await git(worktree, "rm", "-q", "factory.config.json");
     assert.match((await stop(top, worktree)).systemMessage, /NOT CHECKED/);
+  });
+
+  test("a worktree git lost because the main folder was renamed is reported", async () => {
+    const { top } = await repository();
+    await git(top, "worktree", "add", "-q", join(top, "inside"), "-b", "work");
+    const renamed = `${top}-renamed`;
+    await rename(top, renamed);
+    await writeFile(join(renamed, "inside", "a.txt"), "bad");
+    assert.match((await stop(renamed, join(renamed, "inside"))).systemMessage, /NOT CHECKED.*git worktree repair/);
   });
 
   test("from a subfolder of the project, the project is still what gets checked", async () => {

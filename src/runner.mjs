@@ -6,21 +6,23 @@ import { appendEvent, saveRun, acquireLock, releaseLock } from "./store.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { makeCheckDir, collectGlobs, listEvidence } from "./evidence.mjs";
 import { describeFailure, findFailures, listThatFits, shareRoom } from "./failure.mjs";
+import { envForThisFolder } from "./git.mjs";
 import { envWhereFactoryIsThisOne } from "./self.mjs";
 
 const TAIL = 8000;
 const MOST_OUTPUT_KEPT = 5_000_000;
 export const MESSAGE_LIMIT = 10000;
 const LEAST_ROOM_PER_CHECK = 600;
+const TIME_TO_STOP_NICELY = 2000;
 
 export class BusyError extends Error {}
 
-function runCheck(root, check, runId, evidenceDir) {
+function runCheck(root, check, runId, evidenceDir, signal) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     let start = "";
     let end = "";
-    const child = spawn(check.run, { cwd: root, shell: true, env: { ...envWhereFactoryIsThisOne(process.env), FORCE_COLOR: "0", CI: "1", FACTORY_RUN_ID: runId, FACTORY_ROOT: root, FACTORY_EVIDENCE_DIR: evidenceDir }, detached: process.platform !== "win32" });
+    const child = spawn(check.run, { cwd: root, shell: true, env: { ...envWhereFactoryIsThisOne(envForThisFolder(process.env)), FORCE_COLOR: "0", CI: "1", FACTORY_RUN_ID: runId, FACTORY_ROOT: root, FACTORY_EVIDENCE_DIR: evidenceDir }, detached: process.platform !== "win32" });
     const take = (d) => {
       if (start.length < MOST_OUTPUT_KEPT) start += d;
       else end = (end + d).slice(-TAIL);
@@ -29,20 +31,31 @@ function runCheck(root, check, runId, evidenceDir) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", take);
     child.stderr.on("data", take);
+    const send = (how) => {
+      try {
+        process.kill(-child.pid, how);
+      } catch {
+        child.kill(how);
+      }
+    };
+    let force;
+    const stop = () => {
+      send("SIGTERM");
+      force = setTimeout(() => send("SIGKILL"), TIME_TO_STOP_NICELY);
+    };
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-child.pid, "SIGTERM");
-      } catch {
-        child.kill("SIGTERM");
-      }
+      stop();
     }, check.timeout * 1000);
+    signal?.addEventListener("abort", stop);
     child.on("error", (e) => {
       take(`\n${e.message}`);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      clearTimeout(force);
+      signal?.removeEventListener("abort", stop);
       const out = end ? `${start}\n…some output left out…\n${end}` : start;
       const tail = out.length > TAIL ? "…" + out.slice(-TAIL) : out;
       resolve({
@@ -60,15 +73,17 @@ function runCheck(root, check, runId, evidenceDir) {
   });
 }
 
-async function runStation(root, runId, station, emit) {
+async function runStation(root, runId, station, emit, signal) {
   const t0 = Date.now();
   await emit({ type: "station:start", runId, station: station.id });
   const checks = [];
   for (const [i, c] of station.checks.entries()) {
+    signal?.throwIfAborted();
     await emit({ type: "check:start", runId, station: station.id, check: c.name });
     const dir = await makeCheckDir(root, runId, station.id, i, c.name);
     const started = Date.now();
-    const { everything, ...r } = await runCheck(root, c, runId, dir);
+    const { everything, ...r } = await runCheck(root, c, runId, dir, signal);
+    signal?.throwIfAborted();
     const lost = [];
     await collectGlobs(root, c.evidence, started, dir).catch((e) => lost.push(e.message));
     if (!r.ok) {
@@ -91,7 +106,7 @@ async function runStation(root, runId, station, emit) {
   return { id: station.id, label: station.label, layer: station.layer, ok, ms: Date.now() - t0, checks };
 }
 
-export async function runPipeline(root, config, { trigger = "manual", onEvent, fingerprint: known } = {}) {
+export async function runPipeline(root, config, { trigger = "manual", onEvent, fingerprint: known, signal } = {}) {
   if (!(await acquireLock(root))) throw new BusyError("A factory run is already in progress for this project.");
   const id = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
   const emit = async (ev) => {
@@ -112,7 +127,10 @@ export async function runPipeline(root, config, { trigger = "manual", onEvent, f
         }
         continue;
       }
-      const results = await Promise.all(group.map((s) => runStation(root, id, s, emit)));
+      const finished = await Promise.allSettled(group.map((s) => runStation(root, id, s, emit, signal)));
+      const broken = finished.find((f) => f.status === "rejected");
+      if (broken) throw broken.reason;
+      const results = finished.map((f) => f.value);
       stations.push(...results);
       const bad = results.find((r) => !r.ok);
       if (bad) failed = bad.id;

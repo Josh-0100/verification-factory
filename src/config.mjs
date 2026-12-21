@@ -56,6 +56,8 @@ export function normalize(cfg) {
   );
   if (stages.some((g) => g.length === 0)) throw new ConfigError("A parallel stage needs at least one station.");
   const hook = { block: cfg.hook?.block ?? true, maxRetries: cfg.hook?.maxRetries ?? 3, watch: cfg.hook?.watch ?? [] };
+  if (typeof hook.block !== "boolean") throw new ConfigError('"hook.block" must be true or false.');
+  if (!Number.isInteger(hook.maxRetries) || hook.maxRetries < 0) throw new ConfigError('"hook.maxRetries" must be a whole number, 0 or more.');
   if (!Array.isArray(hook.watch) || !hook.watch.every((p) => typeof p === "string" && p && !p.includes("*"))) throw new ConfigError('"hook.watch" must be a list of files or folders, like ["generated"], without "*".');
   const aliases = cfg.aliases ?? {};
   if (typeof aliases !== "object" || Array.isArray(aliases)) throw new ConfigError('"aliases" must map an import prefix to a folder, like { "@/": "src/" }.');

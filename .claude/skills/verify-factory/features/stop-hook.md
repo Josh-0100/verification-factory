@@ -1,6 +1,6 @@
 # Claude Code Stop hook
 
-After `factory hook install`, Claude Code calls `factory hook` each time it finishes a turn. If the tree changed since the last run, the factory runs every station. On failure it prints a JSON block decision with the failing output, so Claude is sent back to fix it, up to `hook.maxRetries` times. A tree that hasn't changed since it passed is let through without a run. One that failed is checked again, and only blocks if it changed or Claude was sent back to fix it in this turn. Whenever failing or unchecked work is let through, it prints `{"systemMessage":…}`, which Claude Code shows the user.
+After `factory hook install`, Claude Code calls `factory hook` each time it finishes a turn. If any file was written since the last run, the factory runs every station. On failure it prints a JSON block decision with the failing output, so Claude is sent back to fix it, up to `hook.maxRetries` times. A tree that hasn't changed since it passed is let through without a run. One that failed is checked again, and only blocks if it changed or Claude was sent back to fix it in this turn. Whenever failing or unchecked work is let through, it prints `{"systemMessage":…}`, which Claude Code shows the user.
 
 ## Sub-features
 

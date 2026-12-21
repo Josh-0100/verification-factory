@@ -1,4 +1,5 @@
-import { appendFile, mkdir, readFile, writeFile, readdir, open, stat, unlink, rm } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { appendFile, link, mkdir, readFile, rename, writeFile, readdir, open, stat, unlink, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export const DIR = ".factory";
@@ -145,21 +146,36 @@ function alive(pid) {
   }
 }
 
-export async function acquireLock(root) {
-  await ensureStore(root);
-  const p = join(root, DIR, "run.lock");
+async function holderOf(path) {
+  const text = await readFile(path, "utf8").catch(() => "");
+  const [pid, at] = text.split(" ").map(Number);
+  return { id: text.replace(/\W+/g, "-") || "nobody", isRunning: Boolean(pid) && alive(pid) && Date.now() - (at || 0) < STALE_MS };
+}
+
+async function takeLock(path) {
+  const mine = `${path}.${randomUUID()}`;
+  await writeFile(mine, `${process.pid} ${Date.now()} ${randomUUID()}`);
   try {
-    const fh = await open(p, "wx");
-    await fh.writeFile(`${process.pid} ${Date.now()}`);
-    await fh.close();
+    await link(mine, path);
     return true;
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
-    const [pid, at] = (await readFile(p, "utf8").catch(() => "")).split(" ").map(Number);
-    if (pid && alive(pid) && Date.now() - (at || 0) < STALE_MS) return false;
-    await rm(p, { force: true });
-    return acquireLock(root);
+    const holder = await holderOf(path);
+    if (holder.isRunning) return false;
+    const claim = `${path}.after-${createHash("sha256").update(holder.id).digest("hex").slice(0, 12)}`;
+    if (!(await takeLock(claim))) return false;
+    const stillAbandoned = (await holderOf(path)).id === holder.id;
+    if (stillAbandoned) await rename(mine, path);
+    await rm(claim, { force: true });
+    return stillAbandoned;
+  } finally {
+    await rm(mine, { force: true });
   }
+}
+
+export async function acquireLock(root) {
+  await ensureStore(root);
+  return takeLock(join(root, DIR, "run.lock"));
 }
 
 export async function releaseLock(root) {

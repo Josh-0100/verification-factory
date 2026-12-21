@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadConfig } from "../src/config.mjs";
 import { runPipeline } from "../src/runner.mjs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { listRuns, readEventsFrom, acquireLock, releaseLock } from "../src/store.mjs";
 import { project, pass, fail } from "./helpers.mjs";
@@ -58,4 +58,21 @@ test("a lock left behind by a crashed or old run doesn't block the next run", as
   await acquireLock(root);
   await writeFile(join(root, ".factory", "run.lock"), `${process.pid} ${Date.now() - 3 * 60 * 60 * 1000}`);
   assert.equal((await runPipeline(root, await loadConfig(root))).ok, true);
+});
+
+test("a check that ignores being asked to stop is stopped anyway", async () => {
+  const root = await project({ stages: [{ id: "static", checks: [{ name: "stubborn", run: "trap '' TERM; while :; do sleep 0.1; done", timeout: 0.2 }] }] });
+  const run = await runPipeline(root, await loadConfig(root));
+  assert.equal(run.stations[0].checks[0].timedOut, true);
+});
+
+test("only one of many simultaneous runs gets the lock, even when a crashed run left one behind", async () => {
+  for (const leftBehind of [null, "999999 1", ""]) {
+    const root = await project({ stages: [{ id: "static", checks: [pass()] }] });
+    await mkdir(join(root, ".factory"));
+    if (leftBehind !== null) await writeFile(join(root, ".factory", "run.lock"), leftBehind);
+    const got = await Promise.all(Array.from({ length: 20 }, () => acquireLock(root)));
+    assert.equal(got.filter(Boolean).length, 1);
+    assert.deepEqual((await readdir(join(root, ".factory"))).sort(), ["run.lock", "runs"]);
+  }
 });

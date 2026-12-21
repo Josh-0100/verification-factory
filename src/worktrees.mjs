@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { checkoutOf } from "./git.mjs";
 
@@ -12,6 +12,8 @@ function nothingIfMissing(e) {
 async function checkoutHolding(folder, project) {
   const here = await checkoutOf(folder);
   if (here?.repository === project.repository) return here;
+  const isUnreadable = !here && (await lstat(join(folder, ".git")).catch(nothingIfMissing));
+  if (isUnreadable) return { unreadable: folder };
   const parent = dirname(here?.top ?? folder);
   return parent === folder ? null : checkoutHolding(parent, project);
 }
@@ -43,13 +45,14 @@ export async function foldersToCheck(projectDir, { cwd, session_id: session }) {
   const project = await checkoutOf(projectDir);
   if (!project) return [];
   const here = cwd ? await checkoutHolding(cwd, project) : null;
-  if (here && here.gitDir !== project.gitDir) await recordVisit(here, session);
+  if (here?.gitDir && here.gitDir !== project.gitDir) await recordVisit(here, session);
   const others = (await visitedCheckouts(project, session)).filter(({ gitDir }) => gitDir !== project.gitDir);
-  return Promise.all(
+  const followed = await Promise.all(
     others.map(async (checkout) => {
       const current = checkout.gitDir === here?.gitDir ? here : checkout;
       const folder = join(current.top, project.prefix);
-      return { folder, exists: await stillHolds(current.gitDir, folder) };
+      return { folder, problem: (await stillHolds(current.gitDir, folder)) ? null : "gone" };
     }),
   );
+  return here?.unreadable ? [...followed, { folder: here.unreadable, problem: "unreadable" }] : followed;
 }

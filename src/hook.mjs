@@ -26,12 +26,15 @@ async function checkFolder(folder, input) {
   }
 }
 
-const GONE = notChecked(`This worktree, or the project's folder in it, is no longer there. If its code moved, check it in its new place. If you deleted the worktree, run "git worktree prune". If it was locked, run "git worktree unlock" with its path first.`);
+const CANNOT_CHECK = {
+  gone: notChecked(`This worktree, or the project's folder in it, is no longer there. If its code moved, check it in its new place. If you deleted the worktree, run "git worktree prune". If it was locked, run "git worktree unlock" with its path first.`),
+  unreadable: notChecked(`Claude is working here, but git can't read this checkout. If the project's main folder was moved or renamed, run "git worktree repair" with this path from the main folder.`),
+};
 
 async function checkWorktrees(projectDir, input) {
   try {
     const results = [];
-    for (const { folder, exists } of await foldersToCheck(projectDir, input)) results.push({ folder, ...(exists ? await checkFolder(folder, input) : allow("gone", GONE)) });
+    for (const { folder, problem } of await foldersToCheck(projectDir, input)) results.push({ folder, ...(problem ? allow(problem, CANNOT_CHECK[problem]) : await checkFolder(folder, input)) });
     return results;
   } catch (e) {
     return [{ folder: projectDir, ...allow("error", notChecked(`Any worktree Claude used was skipped, because the factory could not list them: ${e.message}`)) }];
@@ -46,7 +49,7 @@ export async function checkEverywhere(projectDir, input) {
   };
   const results = [{ folder: projectDir, ...(await checkFolder(projectDir, input)) }, ...(await checkWorktrees(projectDir, input))];
   const blocked = results.filter((r) => r.action === "block");
-  const reason = shareRoom(blocked, MESSAGE_LIMIT, ({ folder, run }, room) => about(folder, failureSummary(run, room - about(folder, "").length - 2))).join("\n\n");
+  const reason = shareRoom(blocked, MESSAGE_LIMIT - 2 * (blocked.length - 1), ({ folder, run }, room) => about(folder, failureSummary(run, room - about(folder, "").length - 2))).join("\n\n");
   const notice = results.filter((r) => r.notice).map((r) => about(r.folder, r.notice)).join("\n");
   return { ...(reason && { decision: "block", reason: reason.toWellFormed() }), ...(notice && { systemMessage: notice.toWellFormed() }) };
 }
@@ -56,7 +59,7 @@ function notLanded(run, root) {
   return `Verification factory: NOT LANDED. ${failed.join(" ")} Run factory status --root "${root}" to see the output.`;
 }
 
-export async function handleStop(root, input) {
+export async function handleStop(root, input, { signal } = {}) {
   let config;
   try {
     config = await loadConfig(root);
@@ -73,7 +76,7 @@ export async function handleStop(root, input) {
   if (unchanged && state.lastOk) return allow("unchanged");
   let run;
   try {
-    run = await runPipeline(root, config, { trigger: "claude-code", fingerprint: fp });
+    run = await runPipeline(root, config, { trigger: "claude-code", fingerprint: fp, signal });
   } catch (e) {
     if (e instanceof BusyError) return allow("busy", notChecked("Claude stopped while another run was in progress, so this stop was not checked. The next stop will be."));
     throw e;

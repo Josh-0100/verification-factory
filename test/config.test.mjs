@@ -38,3 +38,9 @@ test("init detects lint, types and tests from package.json", async () => {
   assert.deepEqual(cfg.rules, []);
   normalize(cfg);
 });
+
+test("hook settings that can't work are refused", () => {
+  const stages = [{ id: "a", checks: [{ run: "true" }] }];
+  for (const maxRetries of ["lots", -1, 1.5]) assert.throws(() => normalize({ stages, hook: { maxRetries } }), /maxRetries/);
+  assert.throws(() => normalize({ stages, hook: { block: "no" } }), /hook\.block/);
+});
