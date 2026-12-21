@@ -4,8 +4,8 @@ Claude Code runs the factory each time it finishes a change, and is sent back wi
 
 ## Sub-features
 
-- Skips the run when no files changed since it last passed
-- Names every failed check, the lines that show why, the command to rerun and the full log
+- Skips the run when nothing in the repository changed since it last passed, counting `.env*` files and anything in `hook.watch`
+- Names every failed check, the lines that look like the cause, the command to rerun and the full log
 - Blocks again if Claude stops without fixing the failure
 - Stops blocking after maxRetries attempts in one turn
 - A new message from the user resets the count, and each session has its own

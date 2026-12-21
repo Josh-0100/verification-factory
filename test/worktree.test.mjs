@@ -1,30 +1,21 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { checkEverywhere } from "../src/hook.mjs";
 
 const FACTORY = join(import.meta.dirname, "..", "bin", "factory.mjs");
 const CHECKS_FOR_GOOD = { stages: [{ id: "static", label: "Static orbit", checks: [{ name: "code", run: "grep -q good a.txt" }] }] };
 
-function run(command, args, options = {}, input = "") {
+function git(cwd, ...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, options);
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d) => (stdout += d));
-    child.stderr.on("data", (d) => (stderr += d));
+    const child = spawn("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, stdio: "ignore" });
     child.on("error", reject);
-    child.on("close", (status) => resolve({ status, stdout, stderr }));
-    child.stdin.end(input);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`git ${args.join(" ")} exited with ${code}`))));
   });
-}
-
-async function git(cwd, ...args) {
-  const r = await run("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd });
-  assert.equal(r.status, 0, r.stderr);
 }
 
 async function repository(config = CHECKS_FOR_GOOD, subfolder = "") {
@@ -46,10 +37,7 @@ async function addWorktree(top) {
   return worktree;
 }
 
-async function stop(projectDir, cwd, stop_hook_active = false) {
-  const r = await run(process.execPath, [FACTORY, "hook"], { cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir } }, JSON.stringify({ cwd, session_id: "s", stop_hook_active }));
-  return r.stdout ? JSON.parse(r.stdout) : {};
-}
+const stop = (projectDir, cwd, stop_hook_active = false) => checkEverywhere(projectDir, { cwd, session_id: "s", stop_hook_active });
 
 describe("worktrees", { concurrency: true }, () => {
   test("bad code in a worktree Claude moved into is blocked", async () => {
@@ -124,6 +112,108 @@ describe("worktrees", { concurrency: true }, () => {
     const { top } = await repository();
     const other = await repository({ stages: [{ id: "static", checks: [{ name: "x", run: "touch ran-a-strangers-command" }] }] });
     assert.deepEqual(await stop(top, other.top), {});
+    assert.equal(existsSync(join(other.top, "ran-a-strangers-command")), false);
+  });
+
+  test("renaming the project's folder in a worktree is reported, not passed over", async () => {
+    const { top, project } = await repository(CHECKS_FOR_GOOD, "apps/web");
+    const worktree = await addWorktree(top);
+    await writeFile(join(worktree, "apps/web/a.txt"), "bad");
+    assert.equal((await stop(project, worktree)).decision, "block");
+    await git(worktree, "mv", "apps/web", "apps/site");
+    assert.match((await stop(project, join(worktree, "apps/site"), true)).systemMessage, /NOT CHECKED/);
+    assert.match((await stop(project, project)).systemMessage, /NOT CHECKED/);
+  });
+
+  test("a broken worktree is followed when git moves it", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    await writeFile(join(worktree, "a.txt"), "bad");
+    assert.equal((await stop(top, worktree)).decision, "block");
+    await git(top, "worktree", "move", worktree, `${worktree}-moved`);
+    assert.match((await stop(top, top, true)).reason, /worktree-moved"/);
+  });
+
+  test("git clean in the project doesn't make the hook forget a broken worktree", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    await writeFile(join(worktree, "a.txt"), "bad");
+    assert.equal((await stop(top, worktree)).decision, "block");
+    await git(top, "clean", "-fdxq");
+    assert.equal((await stop(top, top, true)).decision, "block");
+  });
+
+  test("a worktree deleted without telling git is reported until git is told", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    await stop(top, worktree);
+    await rm(worktree, { recursive: true });
+    assert.match((await stop(top, top)).systemMessage, /git worktree prune/);
+    await git(top, "worktree", "prune");
+    assert.deepEqual(await stop(top, top), {});
+  });
+
+  test("another repository that takes over a worktree's folder is never run", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    await stop(top, worktree);
+    await rm(worktree, { recursive: true });
+    const stranger = await repository({ stages: [{ id: "static", checks: [{ name: "x", run: "touch ran-a-strangers-command" }] }] });
+    await rename(stranger.top, worktree);
+    assert.match((await stop(top, top)).systemMessage, /NOT CHECKED/);
+    assert.equal(existsSync(join(worktree, "ran-a-strangers-command")), false);
+  });
+
+  test("a submodule sitting where the project should be in a worktree is never run", async () => {
+    const { top, project } = await repository(CHECKS_FOR_GOOD, "apps/web");
+    const stranger = await repository({ stages: [{ id: "static", checks: [{ name: "x", run: "touch ran-a-strangers-command" }] }] });
+    const worktree = await addWorktree(top);
+    await git(worktree, "rm", "-rq", "apps/web");
+    await git(worktree, "-c", "protocol.file.allow=always", "submodule", "add", "-q", stranger.top, "apps/web");
+    assert.match((await stop(project, worktree)).systemMessage, /NOT CHECKED/);
+    assert.equal(existsSync(join(worktree, "apps/web/ran-a-strangers-command")), false);
+  });
+
+  test("a main checkout whose git folder is stored elsewhere is still followed", async () => {
+    const { top } = await repository();
+    await git(top, "init", "-q", "--separate-git-dir", join(top, "..", "store"));
+    const worktree = await addWorktree(top);
+    await writeFile(join(top, "a.txt"), "bad");
+    assert.equal((await stop(worktree, top)).decision, "block");
+    assert.match((await stop(worktree, worktree, true)).reason, /\/main"/);
+  });
+
+  test("a main checkout visited from a project that is itself a worktree is checked", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    await writeFile(join(top, "a.txt"), "bad");
+    assert.equal((await stop(worktree, top)).decision, "block");
+    assert.equal((await stop(worktree, worktree, true)).decision, "block");
+  });
+
+  test("inside a separate clone in a worktree, the worktree is checked and the clone's config isn't run", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    const stranger = await repository({ stages: [{ id: "static", checks: [{ name: "x", run: "touch ran-a-strangers-command" }] }] });
+    await git(worktree, "clone", "-q", stranger.top, "vendor");
+    await writeFile(join(worktree, "a.txt"), "bad");
+    assert.equal((await stop(top, join(worktree, "vendor"))).decision, "block");
+    assert.equal(existsSync(join(worktree, "vendor", "ran-a-strangers-command")), false);
+  });
+
+  test("a failure in the project says where it is when Claude is somewhere else", async () => {
+    const { top } = await repository();
+    const worktree = await addWorktree(top);
+    await writeFile(join(top, "a.txt"), "bad");
+    assert.match((await stop(top, worktree)).reason, /^In the project folder ".*\/main"/);
+    assert.match((await stop(top, top, true)).reason, /^Verification factory/);
+  });
+
+  test("GIT_DIR in the environment doesn't make another repository look like a worktree", async () => {
+    const { top } = await repository();
+    const other = await repository({ stages: [{ id: "static", checks: [{ name: "x", run: "touch ran-a-strangers-command" }] }] });
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: top, GIT_DIR: join(top, ".git") };
+    assert.equal(spawnSync(process.execPath, [FACTORY, "hook"], { cwd: other.top, env, input: JSON.stringify({ cwd: other.top }) }).status, 0);
     assert.equal(existsSync(join(other.top, "ran-a-strangers-command")), false);
   });
 });

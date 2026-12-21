@@ -82,6 +82,7 @@ export async function collectGlobs(root, globs, since, dest) {
   if (!globs?.length) return;
   const files = [];
   await walk(root, "", files);
+  await mkdir(dest, { recursive: true });
   const res = globs.map(globToRegExp);
   for (const f of files) {
     if (!res.some((r) => r.test(f))) continue;
@@ -96,8 +97,11 @@ export async function listEvidence(root, runId, dir) {
   const files = [];
   await walk(dir, "", files);
   for (const f of files.sort()) {
-    const s = await stat(join(dir, f));
-    out.push({ name: f, path: relative(base, join(dir, f)).split("\\").join("/"), size: s.size, kind: kindOf(f) });
+    const s = await stat(join(dir, f)).catch((e) => {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    });
+    if (s) out.push({ name: f, path: relative(base, join(dir, f)).split("\\").join("/"), size: s.size, kind: kindOf(f) });
   }
   return out;
 }

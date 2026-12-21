@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
-import { runPipeline, BusyError } from "../src/runner.mjs";
+import { evidenceLost, runPipeline, BusyError } from "../src/runner.mjs";
 import { checkEverywhere, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
 import { keepOutOfGit } from "../src/gitignore.mjs";
 import { createFactoryServer, listen } from "../src/server.mjs";
@@ -95,6 +95,7 @@ async function main() {
     const config = await loadConfig(root);
     const run = await runPipeline(root, config, { trigger: "cli", onEvent: printEvent });
     if (!run.ok) printFailures(run);
+    if (evidenceLost(run)) console.log(`\n${evidenceLost(run)}`);
     console.log(`\n${run.ok ? C.ok + "Landed" : C.bad + "Repair dock: " + run.failedStation}${C.off} ${C.dim}in ${(run.ms / 1000).toFixed(1)}s, run ${run.id}${C.off}`);
     process.exitCode = run.ok ? 0 : 1;
     return;

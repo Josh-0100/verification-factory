@@ -32,11 +32,10 @@ test("a failing station stops the line and later stations are skipped", async ()
 });
 
 test("parallel stations run at the same time", async () => {
-  const slow = (n) => ({ name: n, run: "node -e \"setTimeout(()=>{},600)\"" });
-  const root = await project({ stages: [{ parallel: [{ id: "a", checks: [slow("a")] }, { id: "b", checks: [slow("b")] }] }] });
+  const waitsFor = (mine, other) => ({ name: mine, run: `touch ${mine}; until [ -e ${other} ]; do sleep 0.05; done`, timeout: 20 });
+  const root = await project({ stages: [{ parallel: [{ id: "a", checks: [waitsFor("a", "b")] }, { id: "b", checks: [waitsFor("b", "a")] }] }] });
   const run = await runPipeline(root, await loadConfig(root));
-  assert.equal(run.ok, true);
-  assert.ok(run.ms < 1100, `took ${run.ms} ms, so the stations ran one after the other`);
+  assert.equal(run.ok, true, "each station waits for the other to start, so they ran one after the other");
 });
 
 test("a check that runs too long is stopped and fails", async () => {

@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { appendEvent, saveRun, acquireLock, releaseLock } from "./store.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { makeCheckDir, collectGlobs, listEvidence } from "./evidence.mjs";
-import { describeFailure, failureBlocks, listThatFits } from "./failure.mjs";
+import { describeFailure, findFailures, listThatFits, shareRoom } from "./failure.mjs";
 import { envWhereFactoryIsThisOne } from "./self.mjs";
 
 const TAIL = 8000;
@@ -69,14 +69,19 @@ async function runStation(root, runId, station, emit) {
     const dir = await makeCheckDir(root, runId, station.id, i, c.name);
     const started = Date.now();
     const { everything, ...r } = await runCheck(root, c, runId, dir);
-    await collectGlobs(root, c.evidence, started, dir);
+    const lost = [];
+    await collectGlobs(root, c.evidence, started, dir).catch((e) => lost.push(e.message));
     if (!r.ok) {
       const log = join(dir, "full-output.log");
       const saved = await mkdir(dir, { recursive: true }).then(() => writeFile(log, everything)).then(() => true, () => false);
       if (saved) r.log = relative(root, log).replace(/\\/g, "/");
-      r.failures = failureBlocks(everything);
+      r.failures = findFailures(everything);
     }
-    r.evidence = await listEvidence(root, runId, dir);
+    r.evidence = await listEvidence(root, runId, dir).catch((e) => {
+      lost.push(e.message);
+      return [];
+    });
+    if (lost.length) r.evidenceLost = lost.join(" ");
     r.features = c.features;
     checks.push(r);
     await emit({ type: "check:end", runId, station: station.id, check: c.name, ok: r.ok, code: r.code, ms: r.ms, evidence: r.evidence.length });
@@ -86,7 +91,7 @@ async function runStation(root, runId, station, emit) {
   return { id: station.id, label: station.label, layer: station.layer, ok, ms: Date.now() - t0, checks };
 }
 
-export async function runPipeline(root, config, { trigger = "manual", onEvent } = {}) {
+export async function runPipeline(root, config, { trigger = "manual", onEvent, fingerprint: known } = {}) {
   if (!(await acquireLock(root))) throw new BusyError("A factory run is already in progress for this project.");
   const id = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
   const emit = async (ev) => {
@@ -95,7 +100,7 @@ export async function runPipeline(root, config, { trigger = "manual", onEvent } 
   };
   const t0 = Date.now();
   try {
-    const fp = await fingerprint(root);
+    const fp = known ?? (await fingerprint(root, config.hook.watch));
     await emit({ type: "run:start", runId: id, trigger, fingerprint: fp, stages: config.stages.map((g) => g.map((s) => s.id)) });
     const stations = [];
     let failed = null;
@@ -127,6 +132,12 @@ export function failedStations(run) {
   return run.stations.filter((s) => s.ok === false).map((s) => ({ ...s, checks: s.checks.filter((c) => !c.ok) }));
 }
 
+export function evidenceLost(run) {
+  const checks = run.stations.flatMap((s) => s.checks).filter((c) => c.evidenceLost);
+  if (!checks.length) return null;
+  return `Verification factory: ${run.ok ? "every check passed, but " : ""}evidence for ${checks.map((c) => `"${c.name}" could not be saved (${c.evidenceLost})`).join(", ")}.`;
+}
+
 const quoted = (checks) => checks.map((c) => `"${c.name.length > 100 ? `${c.name.slice(0, 100)}…` : c.name}"`);
 
 export function failureSummary(run, limit = MESSAGE_LIMIT) {
@@ -136,6 +147,6 @@ export function failureSummary(run, limit = MESSAGE_LIMIT) {
   const opening = stations.map((s) => `Verification factory: the "${s.label}" station failed, so this change has not landed. Failed checks: ${listThatFits(quoted(s.checks), namesRoom, ", ")}.`).join("\n");
   const room = limit - opening.length - FIX_IT.length;
   const described = checks.slice(0, Math.max(1, Math.floor(room / LEAST_ROOM_PER_CHECK)));
-  const details = described.map((c) => `\n\n${describeFailure(c, Math.floor(room / described.length) - 2)}`).join("");
+  const details = shareRoom(described, room, (check, share) => `\n\n${describeFailure(check, share - 2)}`).join("");
   return (opening + details).slice(0, limit - FIX_IT.length) + FIX_IT;
 }

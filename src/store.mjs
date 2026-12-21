@@ -123,21 +123,6 @@ export async function writeBlocks(root, session, count) {
   await writeFile(file, String(count));
 }
 
-const worktreesFile = (root, session) => join(root, DIR, "worktrees", encodeURIComponent(session ?? "unnamed"));
-
-export async function readWorktrees(root, session) {
-  const text = await readFile(worktreesFile(root, session), "utf8").catch(() => "[]");
-  return JSON.parse(text);
-}
-
-export async function rememberWorktree(root, session, folder) {
-  const known = await readWorktrees(root, session);
-  if (known.includes(folder)) return;
-  const file = worktreesFile(root, session);
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify([...known, folder]));
-}
-
 export async function readState(root) {
   try {
     return JSON.parse(await readFile(join(root, DIR, "state.json"), "utf8"));
@@ -168,10 +153,11 @@ export async function acquireLock(root) {
     await fh.writeFile(`${process.pid} ${Date.now()}`);
     await fh.close();
     return true;
-  } catch {
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
     const [pid, at] = (await readFile(p, "utf8").catch(() => "")).split(" ").map(Number);
     if (pid && alive(pid) && Date.now() - (at || 0) < STALE_MS) return false;
-    await unlink(p).catch(() => {});
+    await rm(p, { force: true });
     return acquireLock(root);
   }
 }

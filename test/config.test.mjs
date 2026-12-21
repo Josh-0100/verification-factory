@@ -12,7 +12,7 @@ test("a parallel stage becomes one group with several stations", () => {
   });
   assert.deepEqual(cfg.stages.map((g) => g.map((s) => s.id)), [["static"], ["a", "b"]]);
   assert.equal(cfg.stages[0][0].checks[0].timeout, 300);
-  assert.deepEqual(cfg.hook, { block: true, maxRetries: 3 });
+  assert.deepEqual(cfg.hook, { block: true, maxRetries: 3, watch: [] });
 });
 
 test("bad configs are rejected with a message that names the problem", () => {

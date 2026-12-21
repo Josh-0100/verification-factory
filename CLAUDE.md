@@ -18,6 +18,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 - `src/config.mjs` loads, checks and detects `factory.config.json`.
 - `src/runner.mjs` runs stages in order and parallel stations together, writing events to `.factory/`.
 - `src/hook.mjs` handles Claude Code's Stop hook and installs it in the personal `.claude/settings.local.json`.
+- `src/worktrees.mjs` lists the folders a session has worked in. `src/fingerprint.mjs` tells whether anything changed since the last run. `src/git.mjs` runs git.
 - `src/self.mjs` says how this copy of the factory is called. `shim/factory` is what a check's `factory` command runs: the runner puts `shim/` first on PATH, so the config never names a path.
 - `src/gitignore.mjs` adds entries to a project's `.gitignore`.
 - `src/failure.mjs` finds the lines that name a failure and describes a failed check for the hook and the CLI.

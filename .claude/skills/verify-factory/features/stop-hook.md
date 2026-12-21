@@ -9,7 +9,7 @@ After `factory hook install`, Claude Code calls `factory hook` each time it fini
 - `hook-unchanged` same fingerprint as last time, and not sent back in this turn: no run and no stdout if it passed. If it failed, it runs again, and prints a `NOT LANDED` notice if it still fails.
 - `hook-still-failing` same fingerprint, `stop_hook_active: true` after a block: runs again and blocks again, up to `maxRetries`.
 - `hook-block` a station fails: stdout `{"decision":"block","reason":"Verification factory: the \"<label>\" station failed…"}`, and the count in `.factory/blocks/<session_id>` goes up by one (`unnamed` when the input has no `session_id`).
-- `hook-message` the reason names every failed check, then gives their failure lines, `Rerun it with:` and `Saved output: .factory/runs/<id>/evidence/…/full-output.log`, within 10,000 characters.
+- `hook-message` the reason names every failed check, then gives the lines that look like the cause, the end of the output, `Rerun it with:` and `Saved output: .factory/runs/<id>/evidence/…/full-output.log`, within 10,000 characters.
 - `hook-retry-cap` with `stop_hook_active: true`, after `maxRetries` blocks the hook allows the stop with a `NOT LANDED` notice.
 - `hook-not-checked` a missing or broken config, or a run already in progress: allows the stop with a `NOT CHECKED` notice.
 
@@ -39,4 +39,4 @@ Preconditions:
 - `stop_hook_active: false` (or missing) resets the block counter. Only `true` lets it accumulate.
 - Without a change, a call with `stop_hook_active` false or missing never blocks. To start the block path again, change the copy again.
 - The installed command is an absolute path into the instance copy. It is meaningless after cleanup, but it is saved in the evidence as `instance/claude-settings.local.json`.
-- The hook resolves its root from `CLAUDE_PROJECT_DIR`, then `cwd` in the JSON, then `--root`. If `cwd` is in another worktree of that same repository, it checks that worktree too, and remembers it for the session in `.factory/worktrees/<session_id>`. Do not export `CLAUDE_PROJECT_DIR` when driving an instance, or the hook will run against the real repo.
+- The hook resolves its root from `CLAUDE_PROJECT_DIR`, then `cwd` in the JSON, then `--root`. If `cwd` is in another worktree of that same repository, it checks that worktree too, and remembers it for the session in `verification-factory/<session_id>` inside that worktree's git folder. Do not export `CLAUDE_PROJECT_DIR` when driving an instance, or the hook will run against the real repo.

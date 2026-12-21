@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFile, readFile, mkdir, rm } from "node:fs/promises";
+import { chmod, writeFile, readFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { handleStop, installHook, hookInstalled, hookCommand } from "../src/hook.mjs";
+import { checkEverywhere, handleStop, installHook, hookInstalled, hookCommand } from "../src/hook.mjs";
 import { thisMachinesFactory } from "../src/self.mjs";
 import { acquireLock, releaseLock } from "../src/store.mjs";
 import { project, pass, fail } from "./helpers.mjs";
@@ -139,6 +139,39 @@ test("the hook command prints the notice where Claude Code shows it to the user"
   const printed = JSON.parse(r.stdout);
   assert.equal(printed.decision, undefined);
   assert.match(printed.systemMessage, /NOT LANDED/);
+});
+
+test("a .factory folder that can't be written is reported instead of waiting forever", async () => {
+  const root = await failing();
+  await mkdir(join(root, ".factory", "runs"), { recursive: true });
+  await chmod(join(root, ".factory"), 0o555);
+  const { systemMessage } = await checkEverywhere(root, {});
+  await chmod(join(root, ".factory"), 0o755);
+  assert.match(systemMessage, /NOT CHECKED.*EACCES/);
+});
+
+test("a project folder that has gone is reported in plain words", async () => {
+  const { systemMessage } = await checkEverywhere(join(await failing(), "gone"), { cwd: import.meta.dirname });
+  assert.match(systemMessage, /NOT CHECKED\. No factory\.config\.json in/);
+});
+
+test("a failed check still blocks when its evidence can't be collected", async () => {
+  const withEvidence = (run) => project({ stages: [{ id: "e2e", checks: [{ name: "e2e", run, evidence: ["*.txt"] }] }] });
+  const dangling = await withEvidence('ln -s /nonexistent "$FACTORY_EVIDENCE_DIR/latest"; echo it broke; exit 1');
+  const cleaned = await withEvidence("rm -rf .factory; echo x > report.txt; echo it broke; exit 1");
+  const unreadable = await withEvidence("echo x > report.txt; chmod 000 report.txt; echo it broke; exit 1");
+  for (const root of [dangling, cleaned, unreadable]) {
+    const r = await handleStop(root, {});
+    assert.equal(r.action, "block");
+    assert.match(r.reason, /it broke/);
+  }
+});
+
+test("a passing check whose evidence is lost lands, and the user is told", async () => {
+  const root = await project({ stages: [{ id: "e2e", checks: [{ name: "e2e", run: "echo x > report.txt; chmod 000 report.txt", evidence: ["*.txt"] }] }] });
+  const r = await handleStop(root, {});
+  assert.equal(r.action, "allow");
+  assert.match(r.notice, /evidence for "e2e"/);
 });
 
 const shared = (root) => join(root, ".claude", "settings.json");

@@ -1,33 +1,21 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { thisMachinesFactory } from "./self.mjs";
 import { keepOutOfGit } from "./gitignore.mjs";
 import { ConfigError, loadConfig } from "./config.mjs";
-import { fingerprint, git } from "./fingerprint.mjs";
-import { readBlocks, readState, readWorktrees, rememberWorktree, writeBlocks, writeState } from "./store.mjs";
-import { runPipeline, failedStations, failureSummary, BusyError, MESSAGE_LIMIT } from "./runner.mjs";
+import { fingerprint } from "./fingerprint.mjs";
+import { foldersToCheck } from "./worktrees.mjs";
+import { readBlocks, readState, writeBlocks, writeState } from "./store.mjs";
+import { shareRoom } from "./failure.mjs";
+import { runPipeline, evidenceLost, failedStations, failureSummary, BusyError, MESSAGE_LIMIT } from "./runner.mjs";
 
-function checkoutOf(dir) {
-  const found = git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-prefix"]);
-  if (!found) return null;
-  const [repository, top, prefix] = found.toString("utf8").split("\n");
-  return { repository, top, prefix };
-}
+export const notChecked = (why) => `Verification factory: NOT CHECKED. ${why}`;
 
-function worktreeHolding(cwd, project) {
-  const here = checkoutOf(cwd);
-  if (!here || here.repository === project.repository) return here;
-  const parent = git(cwd, ["rev-parse", "--show-superproject-working-tree"]).toString("utf8").trim();
-  return parent ? worktreeHolding(parent, project) : null;
-}
+const allow = (reason, notice, run) => ({ action: "allow", reason, ...(notice && { notice }), ...(run && { run }) });
 
-async function foldersToCheck(projectDir, input) {
-  const project = checkoutOf(projectDir);
-  if (!project) return [projectDir];
-  const here = input.cwd ? worktreeHolding(input.cwd, project) : null;
-  if (here && here.top !== project.top) await rememberWorktree(projectDir, input.session_id, join(here.top, project.prefix));
-  const visited = (await readWorktrees(projectDir, input.session_id)).filter((folder) => checkoutOf(folder)?.repository === project.repository);
-  return [projectDir, ...visited];
+async function sameFolder(a, b) {
+  const [realA, realB] = await Promise.all([a, b].map((folder) => realpath(folder).catch(() => folder)));
+  return realA === realB;
 }
 
 async function checkFolder(folder, input) {
@@ -38,26 +26,35 @@ async function checkFolder(folder, input) {
   }
 }
 
+const GONE = notChecked(`This worktree, or the project's folder in it, is no longer there. If its code moved, check it in its new place. If you deleted the worktree, run "git worktree prune". If it was locked, run "git worktree unlock" with its path first.`);
+
+async function checkWorktrees(projectDir, input) {
+  try {
+    const results = [];
+    for (const { folder, exists } of await foldersToCheck(projectDir, input)) results.push({ folder, ...(exists ? await checkFolder(folder, input) : allow("gone", GONE)) });
+    return results;
+  } catch (e) {
+    return [{ folder: projectDir, ...allow("error", notChecked(`Any worktree Claude used was skipped, because the factory could not list them: ${e.message}`)) }];
+  }
+}
+
 export async function checkEverywhere(projectDir, input) {
-  const folders = await foldersToCheck(projectDir, input);
-  const results = [];
-  for (const folder of folders) results.push({ folder, ...(await checkFolder(folder, input)) });
-  const about = (folder, text) => (folder === projectDir ? text : `In the worktree "${folder}":\n${text}`);
+  const claudeIsInTheProject = !input.cwd || (await sameFolder(projectDir, input.cwd));
+  const about = (folder, text) => {
+    if (folder !== projectDir) return `In the worktree "${folder}":\n${text}`;
+    return claudeIsInTheProject ? text : `In the project folder "${folder}":\n${text}`;
+  };
+  const results = [{ folder: projectDir, ...(await checkFolder(projectDir, input)) }, ...(await checkWorktrees(projectDir, input))];
   const blocked = results.filter((r) => r.action === "block");
-  const share = Math.floor(MESSAGE_LIMIT / Math.max(1, blocked.length));
-  const reason = blocked.map(({ folder, run }) => about(folder, failureSummary(run, share - about(folder, "").length - 2))).join("\n\n");
+  const reason = shareRoom(blocked, MESSAGE_LIMIT, ({ folder, run }, room) => about(folder, failureSummary(run, room - about(folder, "").length - 2))).join("\n\n");
   const notice = results.filter((r) => r.notice).map((r) => about(r.folder, r.notice)).join("\n");
   return { ...(reason && { decision: "block", reason: reason.toWellFormed() }), ...(notice && { systemMessage: notice.toWellFormed() }) };
 }
-
-export const notChecked = (why) => `Verification factory: NOT CHECKED. ${why}`;
 
 function notLanded(run, root) {
   const failed = failedStations(run).map((s) => `The "${s.label}" station failed (${s.checks.map((c) => `"${c.name}"`).join(", ")}) on the current code.`);
   return `Verification factory: NOT LANDED. ${failed.join(" ")} Run factory status --root "${root}" to see the output.`;
 }
-
-const allow = (reason, notice, run) => ({ action: "allow", reason, ...(notice && { notice }), ...(run && { run }) });
 
 export async function handleStop(root, input) {
   let config;
@@ -69,14 +66,14 @@ export async function handleStop(root, input) {
   }
   const session = input.session_id;
   const state = await readState(root);
-  const fp = await fingerprint(root);
+  const fp = await fingerprint(root, config.hook.watch);
   if (!input.stop_hook_active) await writeBlocks(root, session, 0);
   const blocks = await readBlocks(root, session);
   const unchanged = state.lastFingerprint === fp && blocks === 0;
   if (unchanged && state.lastOk) return allow("unchanged");
   let run;
   try {
-    run = await runPipeline(root, config, { trigger: "claude-code" });
+    run = await runPipeline(root, config, { trigger: "claude-code", fingerprint: fp });
   } catch (e) {
     if (e instanceof BusyError) return allow("busy", notChecked("Claude stopped while another run was in progress, so this stop was not checked. The next stop will be."));
     throw e;
@@ -84,7 +81,7 @@ export async function handleStop(root, input) {
   await writeState(root, { lastFingerprint: run.fingerprint, lastOk: run.ok, lastRunId: run.id });
   if (run.ok) {
     await writeBlocks(root, session, 0);
-    return allow("passed", null, run);
+    return allow("passed", evidenceLost(run), run);
   }
   if (unchanged) return allow("unchanged", notLanded(run, root), run);
   if (!config.hook.block || blocks >= config.hook.maxRetries) return allow("not-blocking", notLanded(run, root), run);
