@@ -104,6 +104,9 @@ function blobId(content, like) {
   return createHash(like.length === 64 ? "sha256" : "sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
 }
 
+const withUnixLines = (content) => Buffer.from(content.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
+const isSameContent = (content, id) => [content, withUnixLines(content)].some((version) => blobId(version, id) === id);
+
 export async function filesSince(root, commit) {
   const [tree, listed] = await Promise.all([git(root, ["ls-tree", "-r", "-z", commit]), git(root, ["ls-files", "-t", "--cached", "--others", "--deleted", "--exclude-standard", "-z"])]);
   if (tree === null || listed === null) throw new Error(`git could not list the files at ${commit}`);
@@ -118,7 +121,7 @@ export async function filesSince(root, commit) {
   for (const { isDeleted, path } of entries) if (isDeleted) now.delete(path);
   const changed = async (path) => {
     const content = await readFile(join(root, path)).catch(() => null);
-    return !content || !before.has(path) || blobId(content, before.get(path)) !== before.get(path);
+    return !content || !before.has(path) || !isSameContent(content, before.get(path));
   };
   const textNow = (path) => readFile(join(root, path), "utf8").catch(() => null);
   return {

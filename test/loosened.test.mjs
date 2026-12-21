@@ -269,6 +269,18 @@ describe("tests", { concurrency: true }, () => {
     assert.deepEqual((await whatWasLoosened(quiet)).worthKnowing, []);
   });
 
+  test("line endings that git converted are not a change, and a real edit beside them is", async () => {
+    const root = await repository({ "tsconfig.json": '{\n  "strict": true\n}\n', "pyproject.toml": '[tool.ruff]\nselect = ["E"]\n' });
+    git(root, "config", "core.autocrlf", "true");
+    git(root, "rm", "-rq", "--cached", ".");
+    git(root, "reset", "-q", "--hard");
+    assert.match(await readFile(join(root, "tsconfig.json"), "utf8"), /\r\n/);
+    const { waiting, worthKnowing } = await whatWasLoosened(root);
+    assert.deepEqual([waiting, worthKnowing], [[], []]);
+    await put(root, { "tsconfig.json": '{\r\n  "strict": false\r\n}\r\n' });
+    assert.deepEqual((await whatWasLoosened(root)).worthKnowing, ["tsconfig.json changed"]);
+  });
+
   test("a replaced test and changed check settings are mentioned, without needing approval", async () => {
     const root = await repository({ "tsconfig.json": "{}" });
     await put(root, { "tsconfig.json": '{"strict":false}', "test/sums.test.mjs": TESTS.replace(/test\("takes away[^]*/, 'test("doubles", () => {\n  assert.equal(double(2), 4);\n});\n') });
