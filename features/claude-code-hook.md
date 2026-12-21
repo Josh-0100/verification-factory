@@ -4,10 +4,12 @@ Claude Code runs the factory each time it finishes a change, and is sent back wi
 
 ## Sub-features
 
-- Skips the run when no files changed, unless Claude was just sent back to fix a failure
+- Skips the run when no files changed since it last passed
 - Blocks again if Claude stops without fixing the failure
 - Stops blocking after maxRetries attempts in one turn
-- A new message from the user resets the count
+- A new message from the user resets the count, and each session has its own
+- Tells the user when failing work is let go (`NOT LANDED`), every turn until it passes
+- Tells the user when a stop couldn't be checked (`NOT CHECKED`)
 - Installing twice adds one hook, and a hook already in `.claude/settings.json` counts
 - Installing again after the factory moves points the hook at the new place
 
@@ -17,7 +19,7 @@ Run `factory hook install` in the project, then restart Claude Code there. Each 
 
 ## Driving it with the factory CLI
 
-`echo '{"stop_hook_active":false}' | factory hook` runs it the way Claude Code does. It prints a block decision when a station fails and nothing when the change lands.
+`echo '{"stop_hook_active":false}' | factory hook` runs it the way Claude Code does. It prints a block decision when a station fails, a `systemMessage` notice when unfinished work is let go, and nothing when the change lands.
 
 ## Gotchas
 

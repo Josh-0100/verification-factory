@@ -1,5 +1,5 @@
-import { appendFile, mkdir, readFile, writeFile, readdir, open, stat, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, readFile, writeFile, readdir, open, stat, unlink, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 export const DIR = ".factory";
 const STALE_MS = 2 * 60 * 60 * 1000;
@@ -108,6 +108,19 @@ export async function listRuns(root, limit = 20) {
     if (r) runs.push({ id: r.id, trigger: r.trigger, startedAt: r.startedAt, ms: r.ms, ok: r.ok, failedStation: r.failedStation ?? null });
   }
   return runs;
+}
+
+const blocksFile = (root, session) => join(root, DIR, "blocks", encodeURIComponent(session ?? "unnamed"));
+
+export async function readBlocks(root, session) {
+  return Number(await readFile(blocksFile(root, session), "utf8").catch(() => "0"));
+}
+
+export async function writeBlocks(root, session, count) {
+  const file = blocksFile(root, session);
+  if (count === 0) return rm(file, { force: true });
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, String(count));
 }
 
 export async function readState(root) {

@@ -2,32 +2,51 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { thisMachinesFactory } from "./self.mjs";
 import { keepOutOfGit } from "./gitignore.mjs";
-import { loadConfig } from "./config.mjs";
+import { ConfigError, loadConfig } from "./config.mjs";
 import { fingerprint } from "./fingerprint.mjs";
-import { readState, writeState } from "./store.mjs";
+import { readBlocks, readState, writeBlocks, writeState } from "./store.mjs";
 import { runPipeline, failureSummary, BusyError } from "./runner.mjs";
 
+export const notChecked = (why) => `Verification factory: NOT CHECKED. ${why}`;
+
+function notLanded(run) {
+  const station = run.stations.find((s) => s.id === run.failedStation);
+  const failed = station.checks.filter((c) => !c.ok).map((c) => `"${c.name}"`).join(", ");
+  return `Verification factory: NOT LANDED. The "${station.label}" station failed (${failed}) on the current code. Run "factory status" to see the output.`;
+}
+
+const allow = (reason, notice, run) => ({ action: "allow", reason, ...(notice && { notice }), ...(run && { run }) });
+
 export async function handleStop(root, input) {
-  const config = await loadConfig(root);
+  let config;
+  try {
+    config = await loadConfig(root);
+  } catch (e) {
+    if (e instanceof ConfigError) return allow("no-config", notChecked(e.message));
+    throw e;
+  }
+  const session = input.session_id;
   const state = await readState(root);
   const fp = await fingerprint(root);
-  const blocks = input.stop_hook_active ? state.blocks ?? 0 : 0;
-  const sentBackToFix = blocks > 0;
-  if (state.lastFingerprint === fp && !sentBackToFix) return { action: "allow", reason: "unchanged" };
+  if (!input.stop_hook_active) await writeBlocks(root, session, 0);
+  const blocks = await readBlocks(root, session);
+  const unchanged = state.lastFingerprint === fp && blocks === 0;
+  if (unchanged && state.lastOk) return allow("unchanged");
   let run;
   try {
     run = await runPipeline(root, config, { trigger: "claude-code" });
   } catch (e) {
-    if (e instanceof BusyError) return { action: "allow", reason: "busy" };
+    if (e instanceof BusyError) return allow("busy", notChecked("Claude stopped while another run was in progress, so this stop was not checked. The next stop will be."));
     throw e;
   }
-  const next = { lastFingerprint: run.fingerprint, lastOk: run.ok, lastRunId: run.id, blocks: run.ok ? 0 : blocks };
-  if (run.ok || !config.hook.block || next.blocks >= config.hook.maxRetries) {
-    await writeState(root, next);
-    return { action: "allow", reason: run.ok ? "passed" : "not-blocking", run };
+  await writeState(root, { lastFingerprint: run.fingerprint, lastOk: run.ok, lastRunId: run.id });
+  if (run.ok) {
+    await writeBlocks(root, session, 0);
+    return allow("passed", null, run);
   }
-  next.blocks += 1;
-  await writeState(root, next);
+  if (unchanged) return allow("unchanged", notLanded(run), run);
+  if (!config.hook.block || blocks >= config.hook.maxRetries) return allow("not-blocking", notLanded(run), run);
+  await writeBlocks(root, session, blocks + 1);
   return { action: "block", reason: failureSummary(run), run };
 }
 

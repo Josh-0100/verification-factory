@@ -4,7 +4,7 @@ import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
 import { runPipeline, BusyError } from "../src/runner.mjs";
-import { handleStop, readStdinJson, installHook } from "../src/hook.mjs";
+import { handleStop, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
 import { keepOutOfGit } from "../src/gitignore.mjs";
 import { createFactoryServer, listen } from "../src/server.mjs";
 import { listRuns, readRun } from "../src/store.mjs";
@@ -118,8 +118,9 @@ async function main() {
     try {
       const r = await handleStop(hookRoot, input);
       if (r.action === "block") process.stdout.write(JSON.stringify({ decision: "block", reason: r.reason }));
+      else if (r.notice) process.stdout.write(JSON.stringify({ systemMessage: r.notice }));
     } catch (e) {
-      if (!(e instanceof ConfigError)) process.stderr.write(`verification-factory hook error: ${e.message}\n`);
+      process.stdout.write(JSON.stringify({ systemMessage: notChecked(`The factory hit an error: ${e.message}`) }));
     }
     return;
   }

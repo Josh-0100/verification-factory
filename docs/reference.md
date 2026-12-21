@@ -40,10 +40,13 @@ Restart Claude Code in the project after `factory hook install`.
 
 `factory hook install` adds a [Stop hook](https://code.claude.com/docs/en/hooks) to the project's `.claude/settings.local.json`. When Claude finishes responding:
 
-1. The factory fingerprints the working tree. If nothing changed since the last run, it lets Claude finish, unless it has just sent Claude back to fix a failure in this turn.
+1. The factory fingerprints the working tree. If nothing changed since a run that passed, it lets Claude finish.
 2. Otherwise it runs every station. The dashboard updates live.
 3. If a station fails, it blocks Claude from finishing and sends back the failing check's output, with an instruction to fix the root cause and not to weaken the check.
-4. After `maxRetries` blocked attempts in one turn (default 3), it lets Claude finish and leaves the failure on the dashboard for you. A new message from you resets the count.
+4. After `maxRetries` blocked attempts in one turn (default 3), it lets Claude finish and shows you a `NOT LANDED` notice naming the station and check that failed. The checks run again each time Claude stops, and the notice repeats until they pass. A new message from you resets the count, and each Claude Code session has its own.
+5. If the hook can't check the change, it lets Claude finish and shows you a `NOT CHECKED` notice with the reason: `factory.config.json` is missing or broken, another run was in progress, or the factory itself hit an error.
+
+With `"block": false` the hook never sends Claude back, but you still get the `NOT LANDED` notice.
 
 The hook is set up once per machine. A hook has to name a program Claude Code can find, and where the factory lives differs from one machine to the next, so the hook goes in `.claude/settings.local.json`, Claude Code's personal settings file, and `factory hook install` adds that file to `.gitignore`. Commit `factory.config.json`; each person who clones the project runs `factory hook install` once. Run it again after moving the factory and it points the hook at the new place.
 

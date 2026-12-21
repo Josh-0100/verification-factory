@@ -32,6 +32,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 | Rule | What enforces it |
 | --- | --- |
 | Done means evidence: the command run and its output | The factory's Stop hook |
+| Failing or unchecked work never leaves without a notice to the user | `test/hook.test.mjs` |
 | Lint, types and tests pass | `static` station (`check syntax`, `node --test test/*.test.mjs`). Types: not enforced yet |
 | The verify skill drives the changed feature and saves proof | `verify-factory` skill, evidence in `.verify/evidence/`. The `runtime` station's dashboard smoke saves a screenshot each run |
 | No narration comments: `/pstack:no-comments` before each PR | `sweep` station, budget 0, for `bin` and `src` |

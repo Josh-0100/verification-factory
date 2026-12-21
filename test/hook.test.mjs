@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFile, readFile, mkdir } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { writeFile, readFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { handleStop, installHook, hookInstalled, hookCommand } from "../src/hook.mjs";
 import { thisMachinesFactory } from "../src/self.mjs";
+import { acquireLock, releaseLock } from "../src/store.mjs";
 import { project, pass, fail } from "./helpers.mjs";
 
 test("a failing change blocks Claude and says what failed", async () => {
@@ -57,6 +59,86 @@ test("a new turn from the user resets the retry count", async () => {
 test("a passing change lets Claude finish", async () => {
   const root = await project({ stages: [{ id: "static", checks: [pass()] }] }, { "a.js": "1" });
   assert.equal((await handleStop(root, {})).action, "allow");
+});
+
+const failing = (hook) => project({ stages: [{ id: "static", label: "Static orbit", checks: [fail("tests")] }], ...(hook && { hook }) }, { "a.js": "1" });
+
+test("when retries run out, the user is told the change has not landed", async () => {
+  const root = await failing({ maxRetries: 1 });
+  const blocked = await handleStop(root, {});
+  assert.deepEqual([blocked.action, blocked.notice], ["block", undefined]);
+  const letGo = await handleStop(root, { stop_hook_active: true });
+  assert.equal(letGo.action, "allow");
+  assert.match(letGo.notice, /NOT LANDED.*"Static orbit" station failed.*"tests"/s);
+});
+
+test("the notice repeats every turn until the code passes", async () => {
+  const root = await project({ stages: [{ id: "static", checks: [{ name: "code", run: "grep -q good a.js" }] }], hook: { maxRetries: 1 } }, { "a.js": "bad" });
+  await handleStop(root, {});
+  for (let turn = 0; turn < 2; turn++) assert.match((await handleStop(root, {})).notice, /NOT LANDED/);
+  await writeFile(join(root, "a.js"), "good");
+  assert.equal((await handleStop(root, {})).notice, undefined);
+  assert.equal((await handleStop(root, {})).notice, undefined);
+});
+
+test("the notice stops once the same code passes, even when the cause was outside the code", async () => {
+  const root = await project({ stages: [{ id: "static", checks: [{ name: "service", run: "test -f .factory/service-up" }] }] }, { "a.js": "1" });
+  assert.equal((await handleStop(root, {})).action, "block");
+  await writeFile(join(root, ".factory", "service-up"), "");
+  assert.equal((await handleStop(root, {})).notice, undefined);
+});
+
+test("a new turn gets its full retries even if the last turn used them up", async () => {
+  const root = await failing({ maxRetries: 1 });
+  await handleStop(root, {});
+  await handleStop(root, { stop_hook_active: true });
+  await handleStop(root, {});
+  await writeFile(join(root, "a.js"), "2");
+  assert.equal((await handleStop(root, { stop_hook_active: true })).action, "block");
+});
+
+test("a project set not to block still says the change has not landed", async () => {
+  const r = await handleStop(await failing({ block: false }), {});
+  assert.equal(r.action, "allow");
+  assert.match(r.notice, /NOT LANDED/);
+});
+
+test("a broken or missing config is reported, not treated as a pass", async () => {
+  const root = await failing();
+  await writeFile(join(root, "factory.config.json"), "{ oops");
+  assert.match((await handleStop(root, {})).notice, /NOT CHECKED.*not valid JSON/s);
+  await rm(join(root, "factory.config.json"));
+  assert.match((await handleStop(root, {})).notice, /NOT CHECKED.*No factory\.config\.json/s);
+});
+
+test("a stop during another run is reported as not checked, and checked next time", async () => {
+  const root = await failing();
+  await acquireLock(root);
+  const during = await handleStop(root, {});
+  await releaseLock(root);
+  assert.equal(during.action, "allow");
+  assert.match(during.notice, /NOT CHECKED.*another run/s);
+  assert.equal((await handleStop(root, {})).action, "block");
+});
+
+test("each session has its own retries, and a second session hears about the failure", async () => {
+  const root = await failing({ maxRetries: 2 });
+  const stop = async (session_id, stop_hook_active) => (await handleStop(root, { session_id, stop_hook_active })).action;
+  assert.equal(await stop("a", false), "block");
+  const other = await handleStop(root, { session_id: "b", stop_hook_active: false });
+  assert.match(other.notice, /NOT LANDED/);
+  assert.deepEqual([await stop("a", true), await stop("a", true)], ["block", "allow"]);
+});
+
+test("the hook command prints the notice where Claude Code shows it to the user", async () => {
+  const root = await failing({ block: false });
+  const env = { ...process.env };
+  delete env.CLAUDE_PROJECT_DIR;
+  const factory = join(import.meta.dirname, "..", "bin", "factory.mjs");
+  const r = spawnSync(process.execPath, [factory, "hook"], { cwd: root, env, input: JSON.stringify({ cwd: root }), encoding: "utf8" });
+  const printed = JSON.parse(r.stdout);
+  assert.equal(printed.decision, undefined);
+  assert.match(printed.systemMessage, /NOT LANDED/);
 });
 
 const shared = (root) => join(root, ".claude", "settings.json");
