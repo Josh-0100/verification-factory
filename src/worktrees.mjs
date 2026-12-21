@@ -39,19 +39,17 @@ async function visitedCheckouts({ repository }, session) {
   return visited;
 }
 
-const stillHolds = async (gitDir, folder) => (await checkoutOf(folder))?.gitDir === gitDir;
-
-export async function foldersToCheck(projectDir, { cwd, session_id: session }) {
-  const project = await checkoutOf(projectDir);
+export async function foldersToCheck(projectDir, project, { cwd, session_id: session }) {
   if (!project) return [];
-  const here = cwd ? await checkoutHolding(cwd, project) : null;
+  const here = cwd && cwd !== projectDir ? await checkoutHolding(cwd, project) : null;
   if (here?.gitDir && here.gitDir !== project.gitDir) await recordVisit(here, session);
   const others = (await visitedCheckouts(project, session)).filter(({ gitDir }) => gitDir !== project.gitDir);
   const followed = await Promise.all(
     others.map(async (checkout) => {
       const current = checkout.gitDir === here?.gitDir ? here : checkout;
       const folder = join(current.top, project.prefix);
-      return { folder, problem: (await stillHolds(current.gitDir, folder)) ? null : "gone" };
+      const found = await checkoutOf(folder);
+      return { folder, checkout: found, problem: found?.gitDir === current.gitDir ? null : "gone" };
     }),
   );
   return here?.unreadable ? [...followed, { folder: here.unreadable, problem: "unreadable" }] : followed;

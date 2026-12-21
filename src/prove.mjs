@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -93,8 +93,10 @@ async function copyRepository(root, to) {
   for (const file of new Set(files.split("\0").filter(Boolean))) await copyEntry(join(top, file), join(to, file), move);
 
   const settings = ["user.name=factory", "user.email=factory@localhost", "commit.gpgsign=false", "core.hooksPath=/dev/null"].flatMap((s) => ["-c", s]);
-  for (const args of [["init", "-q"], ["config", "maintenance.auto", "false"], ["config", "core.fsmonitor", "false"], ["add", "-A", "-f"], ["commit", "-q", "--allow-empty", "-m", "the project before any bad change"]]) {
+  const ownConfig = join(to, ".git", "config");
+  for (const args of [["init", "-q", "--template="], ["add", "-A", "-f"], ["commit", "-q", "--allow-empty", "-m", "the project before any bad change"]]) {
     if ((await git(to, [...settings, ...args])) === null) throw new Error(`git ${args[0]} failed in the copy at ${to}`);
+    if (args[0] === "init") await appendFile(ownConfig, "[maintenance]\n\tauto = false\n[core]\n\tfsmonitor = false\n");
   }
   return prefix;
 }

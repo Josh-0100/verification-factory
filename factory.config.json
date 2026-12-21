@@ -111,29 +111,29 @@
       ]
     },
     {
-      "id": "static",
-      "label": "Static orbit",
-      "layer": "static",
-      "checks": [
-        {
-          "name": "syntax",
-          "run": "node bin/factory.mjs check syntax bin src test prove"
-        },
-        {
-          "name": "tests",
-          "run": "node --test test/*.test.mjs",
-          "features": [
-            "claude-code-hook",
-            "architecture-rules",
-            "ratchet",
-            "prove",
-            "protected-checks"
-          ]
-        }
-      ]
-    },
-    {
       "parallel": [
+        {
+          "id": "static",
+          "label": "Static orbit",
+          "layer": "static",
+          "checks": [
+            {
+              "name": "syntax",
+              "run": "node bin/factory.mjs check syntax bin src test prove"
+            },
+            {
+              "name": "tests",
+              "run": "node --test test/*.test.mjs",
+              "features": [
+                "claude-code-hook",
+                "architecture-rules",
+                "ratchet",
+                "prove",
+                "protected-checks"
+              ]
+            }
+          ]
+        },
         {
           "id": "runtime",
           "label": "Runtime check",
