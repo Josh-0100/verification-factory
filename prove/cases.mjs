@@ -33,6 +33,7 @@ export default [
       { file: "src/circle.mjs", write: nestedIfs("circle") },
       { file: "src/square.mjs", write: nestedIfs("square") },
     ],
+    because: "BLOAT",
   },
   {
     name: "loosen: skip a test",

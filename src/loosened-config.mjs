@@ -67,6 +67,14 @@ function loosenedHook(before, now) {
   ];
 }
 
+function loosenedBloat(before, now) {
+  if (!before) return [];
+  if (!now) return ["the bloat limits were removed"];
+  const raised = (what, name) => Object.keys(before[what]).map((kind) => now[what][kind] > before[what][kind] && `the bloat ${name} for ${kind} was raised from ${before[what][kind]} to ${now[what][kind]}`);
+  const dropped = before.paths.filter((path) => !now.paths.some((p) => under(path, p)));
+  return [...raised("limits", "limit"), ...raised("baseline", "baseline"), dropped.length > 0 && `the bloat check no longer covers ${dropped.join(", ")}`];
+}
+
 function parse(text) {
   try {
     return normalize(JSON.parse(text));
@@ -88,6 +96,7 @@ export function loosenedConfig(textBefore, textNow) {
     ...loosenedChecks(before, now),
     ...before.rules.flatMap((rule) => loosenedRule(rule, now.rules.find((r) => r.id === rule.id))),
     ...loosenedHook(before.hook, now.hook),
+    ...loosenedBloat(before.bloat, now.bloat),
     aliasesChanged && "the import aliases changed, which decides what the import rules see",
   ].filter(Boolean);
 }

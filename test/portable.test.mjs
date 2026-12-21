@@ -36,7 +36,7 @@ test("init and hook install write nothing that names this machine into the files
   assert.ok(!config.includes(HERE), config);
   assert.doesNotMatch(config, /factory\.mjs/);
   const runs = JSON.parse(config).stages.flatMap((s) => s.checks.map((c) => c.run));
-  assert.deepEqual(runs, ["factory check rules", "factory check comments --max 0 src"]);
+  assert.deepEqual(runs, ["factory check rules", "factory check comments --max 0 src", "factory check bloat"]);
 
   await assert.rejects(stat(join(root, ".claude", "settings.json")), { code: "ENOENT" });
   const ignored = (await readFile(join(root, ".gitignore"), "utf8")).split("\n");

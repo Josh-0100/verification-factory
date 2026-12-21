@@ -36,5 +36,6 @@ Each feature file has an H1, one paragraph on the user-visible behaviour, then e
 - [Claude Code Stop hook](./stop-hook.md): `hook install`, and `hook` allowing, skipping unchanged trees, and blocking with the failure.
 - [Lost-update model checker](./model-check.md): `factory model` finds the bug without the version check and proves it holds with it.
 - [Rules, checks and ratchet](./rules-and-ratchet.md): `check rules|comments|syntax|smoke`, `ratchet`, `init`.
+- [Bloat](./bloat.md): files, functions, nesting and duplicates against a baseline.
 - [Protected checks](./protected-checks.md): loosened checks block once, then need approval.
 - [Prove](./prove.md): `factory prove` tries known-bad changes on copies and reports which are caught.

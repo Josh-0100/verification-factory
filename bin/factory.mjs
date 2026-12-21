@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles } from "../src/config.mjs";
+import { CONFIG_FILE, ConfigError, detectConfig, loadConfig, writeConfig, listSourceFiles, lintSuggestion } from "../src/config.mjs";
 import { evidenceLost, runPipeline, BusyError } from "../src/runner.mjs";
 import { checkEverywhere, readStdinJson, installHook, notChecked } from "../src/hook.mjs";
 import { keepOutOfGit } from "../src/gitignore.mjs";
@@ -11,6 +11,7 @@ import { listRuns, readRun } from "../src/store.mjs";
 import { commentsCheck } from "../src/checks/comments.mjs";
 import { smokeCheck } from "../src/checks/smoke.mjs";
 import { rulesCheck } from "../src/checks/rules.mjs";
+import { bloatCheck } from "../src/checks/bloat.mjs";
 import { describeFailure } from "../src/failure.mjs";
 import { ratchet } from "../src/ratchet.mjs";
 import { loadCases, prove } from "../src/prove.mjs";
@@ -37,6 +38,7 @@ Usage: factory <command> [options]
   approve              Show how the checks were loosened, and approve it. For you, not for Claude
   prove                Try known-bad changes on a copy and report which the factory catches
   check rules                      Fail if an architecture rule has more hits than its baseline
+  check bloat                      Fail if files, functions, nesting or duplicated code grew past the baseline
   check comments --max N [paths]   Fail if comment lines exceed a budget
   check syntax [paths]             Fail if any .js or .mjs file has a syntax error
   check smoke                      Start the dashboard and check its API and safety rules
@@ -81,24 +83,27 @@ function printFailures(run) {
   }
 }
 
+async function init(root, { replace }) {
+  const exists = await stat(join(root, CONFIG_FILE)).then(() => true, () => false);
+  if (exists && !replace) {
+    console.log(`${CONFIG_FILE} already exists. Use --force to replace it.`);
+    return;
+  }
+  const cfg = await detectConfig(root);
+  await writeConfig(root, cfg);
+  await keepOutOfGit(root, ".factory/");
+  console.log(`Wrote ${CONFIG_FILE} with ${cfg.stages.length} stages:`);
+  for (const st of cfg.stages) for (const s of st.parallel ?? [st]) console.log(`  ${s.label}: ${s.checks.map((c) => c.run).join(", ")}`);
+  const suggestion = await lintSuggestion(root);
+  if (suggestion) console.log(`\n${suggestion}`);
+  console.log(`\nNext: "factory run" to try it, then "factory hook install" and "factory dashboard".`);
+}
+
 async function main() {
   const [cmd, sub] = args;
   if (!cmd || cmd === "help" || flag("--help")) return console.log(HELP);
 
-  if (cmd === "init") {
-    const exists = await stat(join(root, CONFIG_FILE)).then(() => true, () => false);
-    if (exists && !flag("--force")) {
-      console.log(`${CONFIG_FILE} already exists. Use --force to replace it.`);
-      return;
-    }
-    const cfg = await detectConfig(root);
-    await writeConfig(root, cfg);
-    await keepOutOfGit(root, ".factory/");
-    console.log(`Wrote ${CONFIG_FILE} with ${cfg.stages.length} stages:`);
-    for (const st of cfg.stages) for (const s of st.parallel ?? [st]) console.log(`  ${s.label}: ${s.checks.map((c) => c.run).join(", ")}`);
-    console.log(`\nNext: "factory run" to try it, then "factory hook install" and "factory dashboard".`);
-    return;
-  }
+  if (cmd === "init") return init(root, { replace: flag("--force") });
 
   if (cmd === "run") {
     const config = await loadConfig(root);
@@ -191,6 +196,13 @@ async function main() {
 
   if (cmd === "check" && sub === "rules") {
     const r = await rulesCheck(root, await loadConfig(root), process.env.FACTORY_RUN_ID);
+    console.log(r.output);
+    process.exitCode = r.ok ? 0 : 1;
+    return;
+  }
+
+  if (cmd === "check" && sub === "bloat") {
+    const r = await bloatCheck(root, (await loadConfig(root)).bloat);
     console.log(r.output);
     process.exitCode = r.ok ? 0 : 1;
     return;

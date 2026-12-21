@@ -23,6 +23,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 - `src/self.mjs` says how this copy of the factory is called. `shim/factory` is what a check's `factory` command runs: the runner puts `shim/` first on PATH, so the config never names a path.
 - `src/gitignore.mjs` adds entries to a project's `.gitignore`.
 - `src/failure.mjs` finds the lines that name a failure and describes a failed check for the hook and the CLI.
+- `src/checks/bloat.mjs` measures length, nesting and duplicates, reading code with `src/checks/shape.mjs`.
 - `src/loosened.mjs` finds how the checks were loosened, using `loosened-config.mjs` and `loosened-tests.mjs`. `src/approved.mjs` knows the approved version and what the user approved.
 - `src/prove.mjs` tries the changes listed in `prove/cases.mjs` on throwaway copies. When you add a station or a rule about the checks, add a bad change there.
 - `src/server.mjs` serves the dashboard, evidence files and the event stream.
@@ -49,6 +50,7 @@ An open-source CLI and live dashboard that runs a project's checks as stations a
 | Evidence is only served from inside a run's evidence folder, with a sandbox policy | `runtime` station and `test/evidence.test.mjs` |
 | Every feature in `features/` has a check that proves it | Not enforced yet. Look for "no check" in the dashboard's Feature map |
 | `init` and `hook install` write no machine path into a file the project commits | `test/portable.test.mjs`, `test/hook.test.mjs` |
+| Files, functions, nesting and duplicated blocks don't grow past the baseline | `sweep` station, `factory check bloat` |
 | Checks are never loosened without the user approving it. Never run `factory approve` yourself | The Stop hook, `test/loosened.test.mjs` |
 | Known-bad changes are caught, and honest ones pass | `factory prove`, run by hand before a release |
 | No runtime dependencies | `codebase` station, rule `no-runtime-dependencies` |

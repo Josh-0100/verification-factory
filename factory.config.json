@@ -76,6 +76,25 @@
       "message": "Set process.exitCode instead of calling process.exit(), so pending output and file writes finish first."
     }
   ],
+  "bloat": {
+    "paths": [
+      "bin",
+      "src",
+      "prove"
+    ],
+    "limits": {
+      "file": 400,
+      "function": 60,
+      "depth": 4,
+      "duplicate": 10
+    },
+    "baseline": {
+      "file": 0,
+      "function": 201,
+      "depth": 0,
+      "duplicate": 0
+    }
+  },
   "stages": [
     {
       "id": "codebase",
@@ -167,6 +186,13 @@
         {
           "name": "comment budget",
           "run": "node bin/factory.mjs check comments --max 0 bin src"
+        },
+        {
+          "name": "bloat",
+          "run": "node bin/factory.mjs check bloat",
+          "features": [
+            "bloat"
+          ]
         }
       ]
     }

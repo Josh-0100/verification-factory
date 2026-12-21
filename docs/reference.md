@@ -154,10 +154,37 @@ Formal checks can save a Mermaid `stateDiagram-v2` as evidence, and the dashboar
 | --- | --- |
 | `factory check rules` | No architecture rule has more hits than its baseline. |
 | `factory check comments --max N [paths]` | Comment lines stay within a budget. Set N to today's count, then lower it over time. |
+| `factory check bloat` | Files, functions, nesting and duplicated blocks are within the baseline. |
+| `factory check loosened` | No check was loosened without your approval. |
 | `factory check syntax [paths]` | Every `.js`, `.mjs` and `.cjs` file parses. |
 | `factory check smoke` | The dashboard serves its page and API, refuses runs from other sites or host names, keeps evidence reads inside the evidence folder, and saves a screenshot. |
 | `factory check page <url> [--expect text] [--status N]` | A page loads with the right status and text. Saves a screenshot. |
 | `factory model [--people N] [--lock] [--expect-bug\|--expect-hold] [--chart file]` | Model-checks the lost-update example and charts it. |
+
+## Catching bloat
+
+`factory check bloat` measures four things in your JavaScript and TypeScript files:
+
+| Kind | Default limit | What is counted |
+| --- | --- | --- |
+| `file` | 400 lines | lines over the limit |
+| `function` | 60 lines | lines over the limit |
+| `depth` | 4 nested `if`, loop, `switch` or `try` blocks | levels over the limit, at the deepest place in each file |
+| `duplicate` | 10 lines in a row | copied lines, ignoring indentation, blank lines, imports and lone brackets |
+
+```json
+"bloat": {
+  "paths": ["src"],
+  "limits": { "file": 400, "function": 60, "depth": 4, "duplicate": 10 },
+  "baseline": { "file": 0, "function": 120, "depth": 0, "duplicate": 0 }
+}
+```
+
+The baseline is how much bloat the project already has. `factory init` sets it to today's count, so old code passes and any more fails. After a cleanup, `factory ratchet` lowers it. Raising a limit or a baseline needs your approval, see [Protecting the checks](#protecting-the-checks).
+
+Tests, and files git ignores, are not measured.
+
+For TypeScript projects, `factory init` also points to [@cloudflare/oxlint-config](https://www.npmjs.com/package/@cloudflare/oxlint-config) for stricter lint rules. The factory doesn't copy those rules. Install it and add its lint command as a check.
 
 ## Protecting the checks
 
@@ -165,7 +192,7 @@ Each time Claude stops, the hook compares your checks with the approved version,
 
 **These need your approval:**
 
-- a higher `--max` or baseline
+- a higher `--max`, bloat limit or baseline
 - a removed or changed check, or a removed station or rule
 - a rule that allows more, covers less or looks for something else, or changed import aliases
 - a `package.json` script that a check runs, changed or removed
@@ -232,3 +259,4 @@ Runs and events go in `.factory/` at the project root, which `factory init` adds
 - Only one run at a time per project. A second run is refused while one is in progress.
 - Protecting the checks stops shortcuts, not a determined agent. Anyone with your terminal can fake a terminal for `factory approve`, edit the approval record in the git folder, move `origin/main` locally, remove the Stop hook, or edit the factory itself. For a stronger guard, run `factory check loosened` in CI from a workflow Claude can't change, protect the main branch, and review changes to `factory.config.json` and the tests yourself.
 - It can't tell when a test is weakened but still checks something: a softer assertion, a removed row in a table of cases, `assert(true)`, or a test wrapped in a condition that is never true. It also can't see a test helper that was weakened.
+- The bloat check counts lines. It can't tell whether code is good, needed or well named. A copy with its variables renamed isn't seen as a duplicate, and neither is one with a small edit every few lines. Each baseline is a project total, so shrinking one file makes room for growth in another until you run `factory ratchet`.

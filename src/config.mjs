@@ -1,5 +1,6 @@
 import { readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { measureBloat } from "./checks/bloat.mjs";
 import { countComments } from "./checks/comments.mjs";
 import { FACTORY } from "./self.mjs";
 
@@ -8,6 +9,23 @@ export const LAYERS = ["codebase", "static", "verification", "prose", "human"];
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 export class ConfigError extends Error {}
+
+export const BLOAT_LIMITS = { file: 400, function: 60, depth: 4, duplicate: 10 };
+
+function normalizeBloat(bloat) {
+  if (bloat == null) return null;
+  const numbers = (given = {}, defaults, least, what) => {
+    const unknown = Object.keys(given).find((key) => !(key in defaults));
+    if (unknown) throw new ConfigError(`"bloat.${what}" has an unknown setting "${unknown}". Use ${Object.keys(defaults).join(", ")}.`);
+    const all = { ...defaults, ...given };
+    const bad = Object.keys(all).find((key) => !Number.isInteger(all[key]) || all[key] < least);
+    if (bad) throw new ConfigError(`"bloat.${what}.${bad}" must be a whole number, ${least} or more.`);
+    return all;
+  };
+  const paths = [].concat(bloat.paths ?? ["."]);
+  if (!paths.length || !paths.every((p) => typeof p === "string" && p)) throw new ConfigError('"bloat.paths" must be a list of files or folders.');
+  return { paths, limits: numbers(bloat.limits, BLOAT_LIMITS, 1, "limits"), baseline: numbers(bloat.baseline, { file: 0, function: 0, depth: 0, duplicate: 0 }, 0, "baseline") };
+}
 
 export async function loadConfig(root) {
   let raw;
@@ -89,7 +107,8 @@ export function normalize(cfg) {
     throw new ConfigError(`Rule "${r.id}" needs "type": "boundary" or "pattern".`);
   });
   if (cfg.features != null && typeof cfg.features !== "string") throw new ConfigError('"features" must be the path of a folder of feature-map markdown files.');
-  return { name: cfg.name ?? "project", stages, hook, aliases, rules, features: cfg.features ?? null };
+  const bloat = normalizeBloat(cfg.bloat);
+  return { name: cfg.name ?? "project", stages, hook, aliases, rules, ...(bloat && { bloat }), features: cfg.features ?? null };
 }
 
 async function exists(p) {
@@ -134,6 +153,12 @@ export async function detectConfig(root) {
     layer: "prose",
     checks: [{ name: "comment budget", run: `${FACTORY} check comments --max ${total} ${scan.join(" ")}` }],
   });
+  const bloat = { paths: scan, limits: BLOAT_LIMITS };
+  const { fileCount, kinds } = await measureBloat(root, bloat);
+  if (fileCount) {
+    bloat.baseline = Object.fromEntries(Object.entries(kinds).map(([kind, { total }]) => [kind, total]));
+    stages.at(-1).checks.push({ name: "bloat", run: `${FACTORY} check bloat` });
+  }
   const aliases = {};
   try {
     const ts = JSON.parse((await readFile(join(root, "tsconfig.json"), "utf8")).replace(/^\s*\/\/.*$/gm, ""));
@@ -141,7 +166,15 @@ export async function detectConfig(root) {
       if (k.endsWith("/*") && v[0]?.endsWith("/*")) aliases[k.slice(0, -1)] = v[0].slice(0, -1).replace(/^\.\//, "");
     }
   } catch {}
-  return { name: pkg.name ?? root.split("/").pop(), aliases, rules: [], stages, hook: { block: true, maxRetries: 3 } };
+  return { name: pkg.name ?? root.split("/").pop(), aliases, rules: [], ...(fileCount && { bloat }), stages, hook: { block: true, maxRetries: 3 } };
+}
+
+export async function lintSuggestion(root) {
+  const pkg = await readFile(join(root, "package.json"), "utf8").then(JSON.parse).catch(() => ({}));
+  const packages = { ...pkg.dependencies, ...pkg.devDependencies };
+  const isTypeScript = "typescript" in packages || (await exists(join(root, "tsconfig.json")));
+  if (!isTypeScript || "@cloudflare/oxlint-config" in packages) return null;
+  return "This is a TypeScript project. For stricter lint rules, consider @cloudflare/oxlint-config.\nIts README has the install steps: https://www.npmjs.com/package/@cloudflare/oxlint-config\nThen add its lint command to factory.config.json as a check.";
 }
 
 export async function writeConfig(root, cfg) {

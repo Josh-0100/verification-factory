@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { CONFIG_FILE, normalize } from "./config.mjs";
 import { evaluateRules } from "./checks/rules.mjs";
 import { countComments } from "./checks/comments.mjs";
+import { KINDS, measureBloat } from "./checks/bloat.mjs";
 
 const BUDGET = /(check comments --max )(\d+)((?: [^\s&|;]+)*)/;
 
@@ -21,6 +22,18 @@ export async function ratchet(root) {
       entry.baseline = r.count;
       changes.push(`rule ${r.id}: baseline ${before} → ${r.count}`);
     } else if (r.count > before) held.push(`rule ${r.id}: ${r.count} found, over its baseline of ${before}. Fix the code; baselines only go down.`);
+  }
+
+  if (config.bloat) {
+    const { kinds: measured } = await measureBloat(root, config.bloat);
+    for (const kind of KINDS) {
+      const { total } = measured[kind];
+      const before = config.bloat.baseline[kind];
+      if (total < before) {
+        raw.bloat.baseline[kind] = total;
+        changes.push(`bloat ${kind}: baseline ${before} → ${total}`);
+      } else if (total > before) held.push(`bloat ${kind}: ${total} found, over its baseline of ${before}. Fix the code; baselines only go down.`);
+    }
   }
 
   const stations = raw.stages.flatMap((s) => s.parallel ?? [s]);
