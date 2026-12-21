@@ -48,6 +48,12 @@ ours() {
   ps -o command= -p "$pid" 2>/dev/null | grep -qF -- "--root $dir/repo"
 }
 
+own_repository() {
+  git -C "$1" init -q
+  git -C "$1" add -A
+  git -C "$1" -c user.name=vf -c user.email=vf@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm "launched copy"
+}
+
 cmd_launch() {
   local name="${1:-main}" dir; dir="$(inst "$name")"
   if [ -d "$dir" ]; then
@@ -56,7 +62,8 @@ cmd_launch() {
     echo "Instance $name exists but its server is down. Run cleanup $name first." >&2; exit 1
   fi
   mkdir -p "$dir"
-  rsync -a --exclude .factory --exclude _to_delete --exclude logs --exclude node_modules --exclude .claude --exclude .verify "$REPO/" "$dir/repo/"
+  rsync -a --exclude .factory --exclude _to_delete --exclude logs --exclude node_modules --exclude .claude --exclude .verify --exclude .git "$REPO/" "$dir/repo/"
+  own_repository "$dir/repo"
   local ev="$EVIDENCE_ROOT/$name-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$ev"
   echo "$ev" > "$dir/evidence"
@@ -84,6 +91,7 @@ cmd_doctor() {
   say() { printf '%-5s %s\n' "$1" "$2"; [ "$1" = FAIL ] && bad=1 || true; }
   [ -d "$dir/repo" ] && say ok "instance copy $dir/repo" || { say FAIL "no instance $name under $VF_HOME"; exit 1; }
   say ok "node $(node --version) from $NODE_BIN"
+  if [ "$(git -C "$dir/repo" rev-parse --path-format=absolute --git-common-dir)" = "$(cd "$dir/repo" && pwd -P)/.git" ]; then say ok "the copy has its own git repository"; else say FAIL "the copy shares git data with another repository"; fi
   local pid; pid="$(pid_of "$name")"
   if alive "$pid"; then say ok "server pid $pid alive"; else say FAIL "server pid ${pid:-none} not running"; fi
   if alive "$pid" && ours "$pid" "$dir"; then say ok "pid $pid is this instance's dashboard"; else say FAIL "pid ${pid:-none} is not this instance's dashboard"; fi

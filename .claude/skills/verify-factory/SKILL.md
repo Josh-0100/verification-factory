@@ -7,7 +7,7 @@ description: Drive the real verification-factory app (the `factory` CLI and its 
 
 The app has two surfaces, both driven here:
 
-- **CLI** `bin/factory.mjs`: `run`, `status`, `hook`, `hook install`, `model`, `check …`, `ratchet`, `init`. This is the primary surface.
+- **CLI** `bin/factory.mjs`: `run`, `status`, `hook`, `hook install`, `approve`, `prove`, `model`, `check …`, `ratchet`, `init`. This is the primary surface.
 - **Dashboard** `factory dashboard`: a single page (`ui/index.html`) served by `src/server.mjs`, with live events over SSE from `.factory/events.jsonl`.
 
 Every command writes run history to `<root>/.factory/`, and `hook install` writes `<root>/.claude/settings.local.json` and `<root>/.gitignore`. **Never drive the real checkout.** It would pollute the user's run history and Stop hook. Always work in an instance: a scratch copy of the working tree with its own dashboard on its own port. Instances are named, so several can run side by side.
@@ -26,7 +26,7 @@ It finds Node 22.18 or later (nvm first, then PATH, or `VF_NODE_BIN=<bin dir>`) 
 $V launch            # instance "main"; or: $V launch <name>
 ```
 
-This copies the working tree (without `.factory`, `.claude`, `.verify`, `_to_delete`, `logs`) to `$VF_HOME/<name>/repo`. It then starts `node bin/factory.mjs dashboard --root <copy> --port 0 --no-open` there and waits for the log line `Verification factory dashboard: <url>`. Ready means that line appeared **and** `GET <url>/api/state` returned 200. The helper prints:
+This copies the working tree (without `.git`, `.factory`, `.claude`, `.verify`, `_to_delete`, `logs`) to `$VF_HOME/<name>/repo`, and commits it to a new git repository there, so nothing the copy does reaches the real one. That commit is the approved version that loosened checks are compared with. It then starts `node bin/factory.mjs dashboard --root <copy> --port 0 --no-open` there and waits for the log line `Verification factory dashboard: <url>`. Ready means that line appeared **and** `GET <url>/api/state` returned 200. The helper prints:
 
 ```
 READY http://localhost:60576
@@ -45,7 +45,7 @@ The copy is a snapshot taken at launch. After editing code, run `cleanup` and th
 $V doctor [name]
 ```
 
-This is read-only. Every line must be `ok` (exit 0) before you drive. It checks that the server pid is alive and is this instance's dashboard (its command contains `--root <copy>`). It also checks that `lsof` shows the pid owns the port, that `/api/state` reports `root` = the copy with no `configError`, and that it has the station count and runs recorded. It warns (`WARN`) when the copy's `bin src ui factory.config.json package.json` differ from the working tree. Run doctor first whenever anything looks off.
+This is read-only. Every line must be `ok` (exit 0) before you drive. It checks that the copy has its own git repository, and that the server pid is alive and is this instance's dashboard (its command contains `--root <copy>`). It also checks that `lsof` shows the pid owns the port, that `/api/state` reports `root` = the copy with no `configError`, and that it has the station count and runs recorded. It warns (`WARN`) when the copy's `bin src ui factory.config.json package.json` differ from the working tree. Run doctor first whenever anything looks off.
 
 ## Drive
 
